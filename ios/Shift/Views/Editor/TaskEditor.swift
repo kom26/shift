@@ -67,12 +67,12 @@ struct TaskEditor: View {
         _imageId = State(initialValue: original.imageId)
         _hasStart = State(initialValue: original.hasStart)
         _startDay = State(initialValue: original.startDate.flatMap(Rules.parse) ?? original.dueDate.flatMap(Rules.parse) ?? Rules.parse(Rules.today()) ?? Date())
-        // 最初は、開始オフ・時間オフ、締切オン・時間オン(すでにある項目は、その通り)
+        // 最初は、開始オフ・時間オフ、締切オン・時間オフ(すでにある項目は、その通り)
         _startTimed = State(initialValue: isNew && onCommit == nil ? false : original.startTime != nil)
         _startTime = State(initialValue: original.startTime ?? "09:00")
         _hasDue = State(initialValue: original.hasDue)
         _dueDay = State(initialValue: original.dueDate.flatMap(Rules.parse) ?? original.startDate.flatMap(Rules.parse) ?? Rules.parse(Rules.today()) ?? Date())
-        _dueTimed = State(initialValue: isNew && onCommit == nil ? true : original.dueTime != nil)
+        _dueTimed = State(initialValue: isNew && onCommit == nil ? false : original.dueTime != nil)
         _dueTime = State(initialValue: original.dueTime ?? "18:00")
     }
 
@@ -293,6 +293,11 @@ struct TaskEditor: View {
 
     private func toggleTimePanel(_ p: TimePanel) {
         let next: TimePanel? = openPanel == p ? nil : p
+        // 「指定なし」から開いたときは、ホイールに出ている時刻を、そのまま入れたことにする
+        // (ホイールを動かさずに閉じても、その時刻になる。やめるときは、キーボードの上の「指定なし」)
+        if next != nil, !timed(p) {
+            if p == .start { startTimed = true } else { dueTimed = true }
+        }
         typed = next == nil ? "" : Self.digits(of: timeValue(p))
         noAnimation { openPanel = next }
         focusedField = next.map(field(for:))

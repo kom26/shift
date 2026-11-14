@@ -146,7 +146,9 @@ struct DaySheet: View {
             .sheet(item: $taskEdit) { TaskEditor(original: $0.task, isNew: $0.isNew) }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                // 右上の ⊕ で、この日に予定を追加する(閉じるのは、画面を下げる)
+                // 右上の ⊕ で、この日に予定を追加する(閉じるのは、画面を下げる)。
+                // その左の旗で、この日を締切にした開始・締切予定を追加する(自分のカレンダーだけ。共有カレンダーには入れられない)
+                if canAdd && !shared.isOpen { taskToolbarItem }
                 if canAdd { addToolbarItem }
             }
         }
@@ -169,6 +171,30 @@ struct DaySheet: View {
                 .background(Theme.accent, in: Circle())
         }
         .accessibilityLabel("この日に予定を追加")
+    }
+
+    /// 開始・締切予定を追加する旗(右上の ⊕ の左。⊕ と同じ大きさの丸で、色は控えめ)
+    private var taskButton: some View {
+        Button {
+            taskEdit = TaskEditTarget(task: .new(dueDate: date), isNew: true)
+        } label: {
+            Image(systemName: "flag")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 36, height: 36)
+                .background(Color(.secondarySystemFill), in: Circle())
+        }
+        .accessibilityLabel("この日に開始・締切予定を追加")
+    }
+
+    @ToolbarContentBuilder
+    private var taskToolbarItem: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .primaryAction) { taskButton }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .primaryAction) { taskButton }
+        }
     }
 
     /// iOS 26 では、ツールバーのボタンに、システムの丸い下地が付くので、外す(自前の丸だけにする)
