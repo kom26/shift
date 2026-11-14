@@ -693,13 +693,70 @@ struct MemberColorTests {
         // 共有カレンダーの中で作った予定は、参加者の予定とは別
         #expect(view.colorGroups(ownerUid: nil).count == 1)
 
-        // まとめて変える。元の色と同じになる種類は、変えたことにしない
+        // まとめて変える。人ごとの色として覚える(職場・ラベルごとの色は持たない)
         view.setColor("#222222", for: groups)
-        #expect(view.overrides["you|w:a"] == "#222222")
-        #expect(view.overrides["you|l:b"] == nil)
+        #expect(view.overrides["you|*"] == "#222222")
+        #expect(view.overrides["you|w:a"] == nil)
         #expect(view.store?.events.first { $0.id == "you_1" }?.color == "#222222")
+        // 共有カレンダーの中で作った予定は、変わらない
+        #expect(view.colorGroups(ownerUid: nil).first.map { view.color(for: $0.sample) } == EventLabel.noneColor)
 
         view.setColor(nil, for: groups)
+        #expect(view.overrides.isEmpty)
+    }
+
+    /// 同じ職場でも予定ごとに色が違うとき、いちばん新しい予定の色にそろえても、全部がその色になる
+    @Test func unifyingToTheSampleColorStillRecolorsEventsWithOtherColors() async throws {
+        let service = CalendarService(backing: FakeCalendars())
+        await service.start(uid: "me")
+        let made = try #require(await service.create(NewCalendar(name: "家族", displayName: "わたし", kind: .mutual,
+                                                                  requireApproval: false, sharedKeys: [])))
+        let backing = RecordingEvents()
+        backing.docs[made.calendar.id] = [
+            item("you_1", owner: "you", key: "w:a", date: "2026-11-10", color: "#111111"),
+            item("you_2", owner: "you", key: "w:a", date: "2026-11-12", color: "#222222"),
+        ]
+        let view = SharedViewState(events: backing, calendars: service, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        await view.open(made.calendar)
+
+        let groups = view.colorGroups(ownerUid: "you")
+        #expect(groups.first?.sample.color == "#222222")
+        // 色が混ざっていると分かる
+        #expect(view.shownColors(for: groups[0]) == ["#111111", "#222222"])
+
+        view.setColor("#222222", for: groups)
+        #expect(view.store?.events.first { $0.id == "you_1" }?.color == "#222222")
+        #expect(view.store?.events.first { $0.id == "you_2" }?.color == "#222222")
+        #expect(view.shownColors(for: groups[0]) == ["#222222"])
+    }
+
+    /// まとめたあとに、その人が新しい職場・ラベルの予定を共有しても、まとめた色で出る(ほかの人には効かない)
+    @Test func unifiedColorAlsoAppliesToLaterSharedSources() async throws {
+        let service = CalendarService(backing: FakeCalendars())
+        await service.start(uid: "me")
+        let made = try #require(await service.create(NewCalendar(name: "家族", displayName: "わたし", kind: .mutual,
+                                                                  requireApproval: false, sharedKeys: [])))
+        let backing = RecordingEvents()
+        backing.docs[made.calendar.id] = [item("you_1", owner: "you", key: "w:a", date: "2026-11-10", color: "#111111")]
+        let view = SharedViewState(events: backing, calendars: service, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        await view.open(made.calendar)
+        view.setColor("#333333", for: view.colorGroups(ownerUid: "you"))
+
+        let later = item("you_2", owner: "you", key: "l:new", date: "2026-11-11", color: "#444444")
+        let other = item("him_1", owner: "him", key: "l:new", date: "2026-11-11", color: "#555555")
+        #expect(view.color(for: later) == "#333333")
+        #expect(view.color(for: other) == "#555555")
+        let store = SharedViewState.makeStore(events: [later, other], overrides: view.overrides)
+        #expect(store.events.first { $0.id == "you_2" }?.color == "#333333")
+
+        // 種類ごとに変えた色は、まとめた色より優先。「共有された時の色に戻す」は、まとめた色ではなく元の色
+        view.setColor("#666666", for: try #require(view.colorGroups(ownerUid: "you").first).sample)
+        #expect(view.color(for: try #require(view.colorGroups(ownerUid: "you").first).sample) == "#666666")
+        view.setColor(nil, for: try #require(view.colorGroups(ownerUid: "you").first).sample)
+        #expect(view.color(for: try #require(view.colorGroups(ownerUid: "you").first).sample) == "#111111")
+
+        // 作成者の色に戻すと、人ごとの色も消える
+        view.setColor(nil, for: view.colorGroups(ownerUid: "you"))
         #expect(view.overrides.isEmpty)
     }
 

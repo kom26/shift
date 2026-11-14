@@ -115,6 +115,8 @@ struct SharedColorGroup: Identifiable, Equatable {
     /// 例に出す予定(元の色も、ここから取る)
     let sample: SharedEvent
     let count: Int
+    /// この単位の予定の、元の色(重ならないように。予定ごとに色が違うことがある)
+    let originalColors: [String]
     var id: String { key }
 }
 
@@ -613,8 +615,19 @@ final class SharedViewState {
         e.isCalendarOwned ? SharedEvent.calendarKey : "\(e.ownerUid)|\(e.sourceKey)"
     }
 
+    /// 人ごとに「この色にまとめる」で選んだ色のキー。その人が、あとから共有した職場・ラベルの予定にも効く。
+    /// 共有カレンダーの中で作った予定は、もともと 1 つにまとまっているので、colorKey と同じ
+    static func ownerColorKey(for e: SharedEvent) -> String {
+        e.isCalendarOwned ? SharedEvent.calendarKey : "\(e.ownerUid)|*"
+    }
+
+    /// その予定に出す色。職場・ラベルごとに変えた色 → 人ごとにまとめた色 → 共有した人の色、の順
+    static func resolvedColor(_ e: SharedEvent, in map: [String: String]) -> String {
+        map[colorKey(for: e)] ?? map[ownerColorKey(for: e)] ?? e.color
+    }
+
     /// 共有カレンダー上での、その予定の職場・ラベルの色
-    func color(for e: SharedEvent) -> String { overrideMap(for: e)[Self.colorKey(for: e)] ?? e.color }
+    func color(for e: SharedEvent) -> String { Self.resolvedColor(e, in: overrideMap(for: e)) }
 
     private func overrideMap(for e: SharedEvent) -> [String: String] {
         if calendar != nil, items[e.id] != nil { return overrides }
@@ -629,7 +642,12 @@ final class SharedViewState {
         guard let cid = inOpen ? calendar?.id : overlayCalendarOf[e.id] else { return }
         var all = Self.loadOverrides(defaults: defaults)
         var map = all[cid] ?? [:]
-        if let color { map[key] = color } else { map[key] = nil }
+        if let color {
+            map[key] = color
+        } else {
+            // 人ごとにまとめた色があるときは、消すだけだとその色になるので、共有された時の色を入れる
+            map[key] = map[Self.ownerColorKey(for: e)] != nil ? e.color : nil
+        }
         all[cid] = map
         if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: Self.overridesKey) }
         if inOpen {
@@ -649,19 +667,31 @@ final class SharedViewState {
         return grouped.compactMap { key, events -> SharedColorGroup? in
             // 例に出すのは、日付のある予定のうち、いちばん新しいもの
             let sample = events.filter(\.placed).max { ($0.startDate, $0.id) < ($1.startDate, $1.id) } ?? events.first
-            return sample.map { SharedColorGroup(key: key, sample: $0, count: events.count) }
+            let colors = Array(Set(events.map(\.color))).sorted()
+            return sample.map { SharedColorGroup(key: key, sample: $0, count: events.count, originalColors: colors) }
         }
         .sorted { $0.count != $1.count ? $0.count > $1.count : $0.key < $1.key }
     }
 
-    /// まとめて色を変える(開いている共有カレンダーだけ)。元の色と同じなら、元に戻す。nil で全部元に戻す
+    /// いま画面に出ている、その単位のバーの色。上書きがあれば 1 色、なければ予定ごとの元の色(2 色以上なら色が混ざっている)
+    func shownColors(for g: SharedColorGroup) -> [String] {
+        (overrides[g.key] ?? overrides[Self.ownerColorKey(for: g.sample)]).map { [$0] } ?? g.originalColors
+    }
+
+    /// その単位の色を、この端末で変えているか(職場・ラベルごとでも、人ごとにまとめた色でも)
+    func isRecolored(_ g: SharedColorGroup) -> Bool {
+        overrides[g.key] != nil || overrides[Self.ownerColorKey(for: g.sample)] != nil
+    }
+
+    /// 人ごとにまとめて色を変える(開いている共有カレンダーだけ。groups は、同じ人の単位)。
+    /// その人の色として覚えるので、あとから共有された職場・ラベルの予定も、この色になる。
+    /// 職場・ラベルごとに変えていた色は消す(まとめた色にそろえる)。nil で全部、共有した人の色に戻す
     func setColor(_ color: String?, for groups: [SharedColorGroup]) {
-        guard let cid = calendar?.id, !groups.isEmpty else { return }
+        guard let cid = calendar?.id, let first = groups.first else { return }
         var all = Self.loadOverrides(defaults: defaults)
         var map = all[cid] ?? [:]
-        for g in groups {
-            map[g.key] = (color == nil || color == g.sample.color) ? nil : color
-        }
+        for g in groups { map[g.key] = nil }
+        map[Self.ownerColorKey(for: first.sample)] = color
         all[cid] = map
         if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: Self.overridesKey) }
         overrides = map
@@ -790,7 +820,7 @@ final class SharedViewState {
                 guard seen.insert(e.id).inserted else { continue }
                 items[e.id] = e
                 owners[e.id] = cid
-                shown.append(look.apply(e.shiftEvent(color: map[Self.colorKey(for: e)] ?? e.color,
+                shown.append(look.apply(e.shiftEvent(color: Self.resolvedColor(e, in: map),
                                                      showsTime: modes[Self.colorKey(for: e)])))
             }
         }
@@ -963,7 +993,7 @@ final class SharedViewState {
         let store = Store(fileURL: FileManager.default.temporaryDirectory.appending(path: name + ".json"),
                           defaults: UserDefaults(suiteName: name) ?? .standard)
         let list = events.map {
-            overnight.apply($0.shiftEvent(color: overrides[colorKey(for: $0)] ?? $0.color, showsTime: timeModes[colorKey(for: $0)]))
+            overnight.apply($0.shiftEvent(color: resolvedColor($0, in: overrides), showsTime: timeModes[colorKey(for: $0)]))
         }
         store.applySnapshot(SyncSnapshot(events: list, workplaces: [], favorites: [], customColors: [], hiddenSuggestions: []))
         anniversaries.forEach { store.saveAnniversary($0) }

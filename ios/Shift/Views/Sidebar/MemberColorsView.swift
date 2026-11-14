@@ -65,7 +65,9 @@ struct MemberColorsView: View {
 
     private func dots(_ groups: [SharedColorGroup]) -> some View {
         HStack(spacing: 4) {
-            ForEach(groups.prefix(5)) { g in ColorDot(hex: shared.color(for: g.sample), size: 14) }
+            // 予定ごとに色が混ざっている種類は、混ざっている色をすべて出す
+            let colors = groups.flatMap { shared.shownColors(for: $0) }
+            ForEach(Array(colors.prefix(5).enumerated()), id: \.offset) { _, c in ColorDot(hex: c, size: 14) }
         }
     }
 }
@@ -97,7 +99,7 @@ struct MemberColorDetail: View {
                         store.rememberColor(bulk)
                         shared.setColor(bulk, for: groups)
                     }
-                    .disabled(bulk.isEmpty || groups.allSatisfy { shared.color(for: $0.sample) == bulk })
+                    .disabled(bulk.isEmpty || groups.allSatisfy { shared.shownColors(for: $0) == [bulk] })
                 } header: {
                     Text("まとめて変える")
                 } footer: {
@@ -118,7 +120,7 @@ struct MemberColorDetail: View {
                         shared.setColor(nil, for: groups)
                         if let first = groups.first { bulk = shared.color(for: first.sample) }
                     }
-                    .disabled(!groups.contains { shared.color(for: $0.sample) != $0.sample.color })
+                    .disabled(!groups.contains { shared.isRecolored($0) })
                 }
             }
         }
@@ -136,10 +138,16 @@ struct MemberColorDetail: View {
             VStack(alignment: .leading, spacing: 2) {
                 // 自分の予定は職場・ラベルの名前。ほかの人の予定は、名前を出さずに「種類 1」
                 Text(isMe ? (g.sample.name.isEmpty ? "指定なし" : g.sample.name) : "種類 \(number)").font(.app(15))
-                Text(verbatim: "\(g.count)件の予定").font(.app(12)).foregroundStyle(.secondary)
+                let mixed = shared.shownColors(for: g).count > 1
+                Text(verbatim: "\(g.count)件の予定" + (mixed ? "・色が混ざっています" : ""))
+                    .font(.app(12)).foregroundStyle(mixed ? Color.orange : Color.secondary)
             }
             Spacer(minLength: 0)
-            ColorDot(hex: shared.color(for: g.sample), size: 14)
+            HStack(spacing: 4) {
+                ForEach(Array(shared.shownColors(for: g).prefix(3).enumerated()), id: \.offset) { _, c in
+                    ColorDot(hex: c, size: 14)
+                }
+            }
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }
         .padding(.vertical, 4)
