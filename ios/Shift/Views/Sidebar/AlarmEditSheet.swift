@@ -23,6 +23,8 @@ struct AlarmEditSheet: View {
     @State private var basisId: String?
     @State private var snoozeOn: Bool
     @State private var snooze: Int
+    /// このアラームの音。nil は「設定と同じ」
+    @State private var sound: AlarmSound?
     @State private var typed = ""
     @FocusState private var typing: Bool
     @State private var errorMessage: String?
@@ -43,6 +45,7 @@ struct AlarmEditSheet: View {
         let current = entry.snoozeMinutes ?? AlarmService.snoozeMinutes
         _snoozeOn = State(initialValue: current > 0)
         _snooze = State(initialValue: AlarmService.snoozeOptions.contains(current) ? current : 9)
+        _sound = State(initialValue: entry.sound)
     }
 
     /// 日付 date に、新しくアラームをかける
@@ -56,6 +59,7 @@ struct AlarmEditSheet: View {
         let current = AlarmService.snoozeMinutes
         _snoozeOn = State(initialValue: current > 0)
         _snooze = State(initialValue: AlarmService.snoozeOptions.contains(current) ? current : 9)
+        _sound = State(initialValue: nil)
     }
 
     private var isAdd: Bool { if case .add = mode { return true } else { return false } }
@@ -94,6 +98,13 @@ struct AlarmEditSheet: View {
                 .listRowInsets(EdgeInsets())
                 if !isClock { basisSection }
                 timeSection
+                Section {
+                    NavigationLink {
+                        AlarmSoundPicker(selection: $sound, allowsSetting: true)
+                    } label: {
+                        LabeledContent("音", value: sound?.title ?? "設定と同じ(\(AlarmSound.current().title))")
+                    }
+                }
                 Section {
                     Toggle("スヌーズ", isOn: $snoozeOn)
                     if snoozeOn {
@@ -413,10 +424,10 @@ struct AlarmEditSheet: View {
         switch mode {
         case .edit(let entry):
             outcome = await AlarmService.shared.update(entry, spec: spec, basisEventId: effectiveBasisId,
-                                                       snooze: snoozeValue, sound: nil, store: store)
+                                                       snooze: snoozeValue, sound: sound, store: store)
         case .add:
             outcome = await AlarmService.shared.add(spec: spec, on: date, basisEventId: effectiveBasisId,
-                                                    snooze: snoozeValue, sound: nil, store: store)
+                                                    snooze: snoozeValue, sound: sound, store: store)
         }
         saving = false
         switch outcome {

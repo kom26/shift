@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Appearance.key) private var appearance = Appearance.light
+    /// 設定の音(行の右に名前を出す。変えて戻ってきたら、すぐ切り替わるように見張る)
+    @AppStorage(AlarmSound.settingKey) private var alarmSoundId = AlarmSound.system.rawValue
 
     var body: some View {
         NavigationStack {
@@ -15,6 +17,13 @@ struct SettingsView: View {
                     NavigationLink("カレンダー設定") { CalendarSettingsView() }
                     NavigationLink("ウィジェット設定") { WidgetSettingsView() }
                     NavigationLink("誕生日・記念日") { AnniversaryListView() }
+                    if AlarmService.isSupported {
+                        NavigationLink {
+                            AlarmSoundSettingsView()
+                        } label: {
+                            LabeledContent("アラーム音", value: (AlarmSound(rawValue: alarmSoundId) ?? .system).title)
+                        }
+                    }
                 }
                 Section("表示") {
                     Picker("外観", selection: $appearance) {
