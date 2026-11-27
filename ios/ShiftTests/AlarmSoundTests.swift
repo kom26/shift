@@ -43,6 +43,16 @@ struct AlarmSoundTests {
         #expect(e.sound == nil)
     }
 
+    @Test func testAlarmIsKeptUntilShortlyAfterFiring() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let tests = ["t": now.addingTimeInterval(10)]
+        #expect(AlarmService.keepsScheduled(id: "a", entryIds: ["a"], testAlarms: [:], now: now))
+        #expect(!AlarmService.keepsScheduled(id: "x", entryIds: ["a"], testAlarms: [:], now: now))
+        #expect(AlarmService.keepsScheduled(id: "t", entryIds: [], testAlarms: tests, now: now))
+        // 鳴ってから 5 分たったら、テストのアラームも片づける
+        #expect(!AlarmService.keepsScheduled(id: "t", entryIds: [], testAlarms: tests, now: now.addingTimeInterval(10 + 301)))
+    }
+
     @Test func soundIsSyncedPref() {
         #expect(SyncedPrefs.keys.contains(AlarmSound.settingKey))
         #expect(!SyncedPrefs.keys.contains(AlarmSound.previewVolumeKey))

@@ -114,6 +114,29 @@ final class AlarmService {
     private var refreshing = false
     private var rerun = false
 
+    /// テストで鳴らすまでの秒数(画面を消す時間をとる)
+    static let testDelay: TimeInterval = 10
+    /// テストで入れたアラームの id と、鳴る時刻。記録には入れないので、片づけで消さないよう覚えておく
+    private var testAlarms: [String: Date] = [:]
+
+    /// 片づけで残すアラームか。記録にあるもの、または鳴ってから 5 分以内のテストのアラーム
+    static func keepsScheduled(id: String, entryIds: Set<String>, testAlarms: [String: Date], now: Date) -> Bool {
+        if entryIds.contains(id) { return true }
+        guard let fire = testAlarms[id] else { return false }
+        return now < fire.addingTimeInterval(300)
+    }
+
+    /// いま選んでいる音で、10 秒後に本物のアラームを 1 回だけ鳴らす(音・音量・震え方を本番どおりに確かめる)
+    func playTest(sound: AlarmSound) async -> Outcome {
+        guard Self.isSupported else { return .unsupported }
+        guard await authorize() else { return .denied }
+        let id = UUID().uuidString
+        let fire = Date().addingTimeInterval(Self.testDelay)
+        guard await schedule(id: id, at: fire, title: "テスト(\(sound.title))", snooze: 0, sound: sound) else { return .failed }
+        testAlarms[id] = fire
+        return .set
+    }
+
     /// 起動時・復帰時・予定を直したときの同期。過ぎた記録を消し、予定前のアラームは予定の変更に合わせて入れ直す。
     /// 重なって呼ばれたときは、1 つずつ順に行う(同じアラームを二重に入れ直さないため)
     func refresh(store: Store) async {
@@ -175,10 +198,14 @@ final class AlarmService {
                 }
             }
         }
-        // 別の端末で解除されたアラームが、この端末に残っていれば消す
+        // 別の端末で解除されたアラームが、この端末に残っていれば消す(テストで鳴らしたものは残す)
         if let existing {
             let keep = Set(store.alarmEntries.map { $0.id })
-            for id in existing where !keep.contains(id) { await cancel(id: id) }
+            let now = Date()
+            testAlarms = testAlarms.filter { now < $0.value.addingTimeInterval(300) }
+            for id in existing where !Self.keepsScheduled(id: id, entryIds: keep, testAlarms: testAlarms, now: now) {
+                await cancel(id: id)
+            }
         }
     }
 
