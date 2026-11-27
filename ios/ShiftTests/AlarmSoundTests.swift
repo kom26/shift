@@ -48,3 +48,20 @@ struct AlarmSoundTests {
         #expect(!SyncedPrefs.keys.contains(AlarmSound.previewVolumeKey))
     }
 }
+
+@MainActor
+struct AlarmSoundStoreTests {
+    @Test func updateScheduledKeepsSoundChoice() {
+        let name = UUID().uuidString
+        let store = Store(fileURL: FileManager.default.temporaryDirectory.appending(path: "\(name).json"),
+                          defaults: UserDefaults(suiteName: name)!)
+        store.addAlarmEntry(AlarmEntry(id: "a", kind: .clock, minutes: 390, date: "2026-12-01",
+                                       fireTime: 2_000_000_000, soundId: "bell", appliedSoundId: "bell"))
+        store.updateAlarmScheduled(id: "a", fireTime: 2_000_000_060, title: "アラーム 6:31", appliedSoundId: "strong")
+        let e = store.alarmEntries[0]
+        #expect(e.fireTime == 2_000_000_060)
+        #expect(e.title == "アラーム 6:31")
+        #expect(e.appliedSoundId == "strong")
+        #expect(e.soundId == "bell")
+    }
+}

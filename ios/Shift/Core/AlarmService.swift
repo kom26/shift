@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 #if canImport(AlarmKit)
+import ActivityKit
 import AlarmKit
 #endif
 
@@ -48,14 +49,19 @@ final class AlarmService {
         let id = UUID().uuidString
         let snooze = Self.snoozeMinutes
         let title = AlarmMath.title(preset: spec, on: ds, basisEventId: nil, events: store.events)
-        guard await schedule(id: id, at: fire, title: title, snooze: snooze) else { return .failed }
+        // スタンプでかけるアラームは、いつも「設定と同じ」の音
+        let sound = AlarmSound.resolve(nil)
+        guard await schedule(id: id, at: fire, title: title, snooze: snooze, sound: sound) else { return .failed }
         store.addAlarmEntry(AlarmEntry(id: id, kind: spec.kind, minutes: spec.minutes, date: ds,
-                                       fireTime: fire.timeIntervalSince1970, snoozeMinutes: snooze, title: title))
+                                       fireTime: fire.timeIntervalSince1970, snoozeMinutes: snooze, title: title,
+                                       appliedSoundId: sound.rawValue))
         return .set
     }
 
     /// 予定一覧の「アラームを追加」から、日付 ds に新しくアラームをかける(スタンプと違って、同じものがあっても解除しない)
-    func add(spec: AlarmPreset, on ds: String, basisEventId: String?, snooze: Int, store: Store) async -> Outcome {
+    /// sound はアラームごとに選んだ音。nil は「設定と同じ」
+    func add(spec: AlarmPreset, on ds: String, basisEventId: String?, snooze: Int, sound entrySound: AlarmSound?,
+             store: Store) async -> Outcome {
         guard Self.isSupported else { return .unsupported }
         let basis = spec.kind == .beforeShift ? basisEventId : nil
         if store.alarmEntries.contains(where: {
@@ -66,15 +72,19 @@ final class AlarmService {
         guard await authorize() else { return .denied }
         let id = UUID().uuidString
         let title = AlarmMath.title(preset: spec, on: ds, basisEventId: basis, events: store.events)
-        guard await schedule(id: id, at: fire, title: title, snooze: snooze) else { return .failed }
+        let sound = AlarmSound.resolve(entrySound)
+        guard await schedule(id: id, at: fire, title: title, snooze: snooze, sound: sound) else { return .failed }
         store.addAlarmEntry(AlarmEntry(id: id, kind: spec.kind, minutes: spec.minutes, date: ds,
                                        fireTime: fire.timeIntervalSince1970, snoozeMinutes: snooze,
-                                       basisEventId: basis, title: title))
+                                       basisEventId: basis, title: title,
+                                       soundId: entrySound?.rawValue, appliedSoundId: sound.rawValue))
         return .set
     }
 
-    /// セット済みのアラームの内容(時刻・予定前の長さ・基準の予定・スヌーズ)を直す。鳴る時刻は、その日の予定から決め直す
-    func update(_ entry: AlarmEntry, spec: AlarmPreset, basisEventId: String?, snooze: Int, store: Store) async -> Outcome {
+    /// セット済みのアラームの内容(時刻・予定前の長さ・基準の予定・スヌーズ・音)を直す。鳴る時刻は、その日の予定から決め直す。
+    /// sound はアラームごとに選んだ音。nil は「設定と同じ」
+    func update(_ entry: AlarmEntry, spec: AlarmPreset, basisEventId: String?, snooze: Int, sound entrySound: AlarmSound?,
+                store: Store) async -> Outcome {
         guard Self.isSupported else { return .unsupported }
         let basis = spec.kind == .beforeShift ? basisEventId : nil
         guard let fire = AlarmMath.fireDate(preset: spec, on: entry.date, events: store.events, basisEventId: basis) else { return .noShift }
@@ -82,14 +92,16 @@ final class AlarmService {
         guard await authorize() else { return .denied }
         await cancel(id: entry.id)
         let title = AlarmMath.title(preset: spec, on: entry.date, basisEventId: basis, events: store.events)
-        guard await schedule(id: entry.id, at: fire, title: title, snooze: snooze) else {
+        let sound = AlarmSound.resolve(entrySound)
+        guard await schedule(id: entry.id, at: fire, title: title, snooze: snooze, sound: sound) else {
             // 実体のない記録を残さない
             store.removeAlarmEntry(id: entry.id)
             return .failed
         }
         store.updateAlarmEntry(AlarmEntry(id: entry.id, kind: spec.kind, minutes: spec.minutes, date: entry.date,
                                           fireTime: fire.timeIntervalSince1970, snoozeMinutes: snooze,
-                                          basisEventId: basis, title: title))
+                                          basisEventId: basis, title: title,
+                                          soundId: entrySound?.rawValue, appliedSoundId: sound.rawValue))
         return .set
     }
 
@@ -140,19 +152,24 @@ final class AlarmService {
             // 予定前は、基準の予定名(と開始)を出す。予定名が変わったり、いちばん早い予定が入れ替わったりしたら入れ直す
             let title = AlarmMath.title(preset: spec, on: e.date, basisEventId: e.basisEventId, events: store.events)
             let snooze = e.snoozeMinutes ?? Self.snoozeMinutes
+            // 「設定と同じ」のアラームは、設定の音が変わったら(別の端末で変えたときも)入れ直す
+            let sound = AlarmSound.resolve(e.sound)
+            let soundChanged = e.appliedSoundId != sound.rawValue
             let missing = existing.map { !$0.contains(e.id) } ?? false
             if missing {
                 if authorized == nil { authorized = await authorize() }
                 guard authorized == true,
-                      await schedule(id: e.id, at: fire, title: title, snooze: snooze) else { continue }
-                if abs(fire.timeIntervalSince1970 - e.fireTime) >= 1 || e.title != title {
-                    store.updateAlarmFireTime(id: e.id, to: fire.timeIntervalSince1970, title: title)
+                      await schedule(id: e.id, at: fire, title: title, snooze: snooze, sound: sound) else { continue }
+                if abs(fire.timeIntervalSince1970 - e.fireTime) >= 1 || e.title != title || soundChanged {
+                    store.updateAlarmScheduled(id: e.id, fireTime: fire.timeIntervalSince1970,
+                                               title: title, appliedSoundId: sound.rawValue)
                 }
-            } else if e.kind == .beforeShift,
-                      abs(fire.timeIntervalSince1970 - e.fireTime) >= 1 || e.title != title {
+            } else if (e.kind == .beforeShift && abs(fire.timeIntervalSince1970 - e.fireTime) >= 1)
+                        || e.title != title || soundChanged {
                 await cancel(id: e.id)
-                if await schedule(id: e.id, at: fire, title: title, snooze: snooze) {
-                    store.updateAlarmFireTime(id: e.id, to: fire.timeIntervalSince1970, title: title)
+                if await schedule(id: e.id, at: fire, title: title, snooze: snooze, sound: sound) {
+                    store.updateAlarmScheduled(id: e.id, fireTime: fire.timeIntervalSince1970,
+                                               title: title, appliedSoundId: sound.rawValue)
                 } else {
                     store.removeAlarmEntry(id: e.id)
                 }
@@ -193,7 +210,8 @@ final class AlarmService {
         return false
     }
 
-    private func schedule(id: String, at date: Date, title titleText: String, snooze snoozeMinutes: Int) async -> Bool {
+    private func schedule(id: String, at date: Date, title titleText: String, snooze snoozeMinutes: Int,
+                          sound: AlarmSound) async -> Bool {
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *), let uuid = UUID(uuidString: id) {
             let title = LocalizedStringResource(stringLiteral: titleText)
@@ -219,9 +237,16 @@ final class AlarmService {
             let countdown = snoozeMinutes > 0
                 ? Alarm.CountdownDuration(preAlert: nil, postAlert: TimeInterval(snoozeMinutes * 60))
                 : nil
+            // 同梱した音を拡張子つきで渡す。ファイルが見つからなければ、起きられないことがないよう標準の音
+            let alertSound: AlertConfiguration.AlertSound
+            if let name = sound.fileName, Bundle.main.url(forResource: name, withExtension: nil) != nil {
+                alertSound = .named(name)
+            } else {
+                alertSound = .default
+            }
             let config = AlarmManager.AlarmConfiguration<ShiftAlarmMetadata>(
                 countdownDuration: countdown, schedule: .fixed(date), attributes: attributes,
-                stopIntent: nil, secondaryIntent: nil, sound: .default)
+                stopIntent: nil, secondaryIntent: nil, sound: alertSound)
             do {
                 _ = try await AlarmManager.shared.schedule(id: uuid, configuration: config)
                 return true

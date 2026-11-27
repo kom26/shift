@@ -413,10 +413,10 @@ struct AlarmEditSheet: View {
         switch mode {
         case .edit(let entry):
             outcome = await AlarmService.shared.update(entry, spec: spec, basisEventId: effectiveBasisId,
-                                                       snooze: snoozeValue, store: store)
+                                                       snooze: snoozeValue, sound: nil, store: store)
         case .add:
             outcome = await AlarmService.shared.add(spec: spec, on: date, basisEventId: effectiveBasisId,
-                                                    snooze: snoozeValue, store: store)
+                                                    snooze: snoozeValue, sound: nil, store: store)
         }
         saving = false
         switch outcome {

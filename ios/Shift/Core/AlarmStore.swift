@@ -61,11 +61,12 @@ extension Store {
         persistAlarms()
     }
 
-    /// 鳴る時刻(と、出している名前)を入れ替える。title が nil なら名前はそのまま
-    func updateAlarmFireTime(id: String, to fireTime: TimeInterval, title: String? = nil) {
+    /// 入れ直したときの記録の更新。鳴る時刻と、出している名前・セットしている音を入れ替える(nil の項目はそのまま)
+    func updateAlarmScheduled(id: String, fireTime: TimeInterval, title: String? = nil, appliedSoundId: String? = nil) {
         guard let i = alarmEntries.firstIndex(where: { $0.id == id }) else { return }
         alarmEntries[i].fireTime = fireTime
         if let title { alarmEntries[i].title = title }
+        if let appliedSoundId { alarmEntries[i].appliedSoundId = appliedSoundId }
         persistAlarms()
     }
 
