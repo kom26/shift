@@ -3,3 +3,6 @@ ios/ShiftApp.entitlements
 ios/ShiftWidgetInfo.plist
 ios/ShiftWidget.entitlements
 .firebase/
+
+# アラーム音の試聴ページ用の .wav(generate.py が書き出す)
+scripts/alarm-sounds/out/
