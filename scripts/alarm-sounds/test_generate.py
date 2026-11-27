@@ -7,7 +7,7 @@ import wave
 
 import generate
 
-IDS = ["beep", "bell", "marimba", "bird", "rise", "strong", "vibrate"]
+IDS = ["beep", "bell", "marimba", "bird", "rise", "strong", "buzzer", "latin", "ethnic", "taiko", "vibrate"]
 FRAMES = generate.SAMPLE_RATE * generate.SECONDS
 
 

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** アラームで、内蔵の音 6 種と「バイブだけ」を選べるようにする(設定で全体の初期の音、アラームごとに個別の音)。試聴と「テストで鳴らす」も付ける。
+**Goal:** アラームで、内蔵の音 10 種と「バイブだけ」を選べるようにする(設定で全体の初期の音、アラームごとに個別の音)。試聴と「テストで鳴らす」も付ける。
 
 **Architecture:** 音は Python の標準ライブラリだけで合成した 30 秒の `.caf` をアプリに同梱し、AlarmKit に `.named("<id>.caf")` で渡す。音の種類は `AlarmSound` enum 1 つにまとめ、アラームの記録(`AlarmEntry`)には個別の音といまセットしている音の id を文字で持つ。設定の音が変わったら、`AlarmService.refresh` が「設定と同じ」のアラームをセットし直す。
 
@@ -12,8 +12,8 @@
 
 ## Global Constraints
 
-- 音の id と表示名: `system`=iPhoneの標準の音 / `beep`=ピピピ / `bell`=ベル / `marimba`=マリンバ / `bird`=鳥のさえずり / `rise`=だんだん大きく / `strong`=強め / `vibrate`=バイブだけ
-- 音のファイル: CAF、16bit リニア PCM(リトルエンディアン)、22,050Hz、モノラル、30 秒。置き場所 `ios/Shift/Resources/AlarmSounds/<id>.caf`(`system` 以外の 7 つ)
+- 音の id と表示名: `system`=iPhoneの標準の音 / `beep`=デジタル / `bell`=ドアチャイム / `marimba`=朝のメロディ / `bird`=さえずり / `rise`=夜明け / `strong`=スクランブル / `buzzer`=ブザー / `latin`=ラテン / `ethnic`=民族 / `taiko`=太鼓 / `vibrate`=バイブだけ
+- 音のファイル: CAF、16bit リニア PCM(リトルエンディアン)、22,050Hz、モノラル、30 秒。置き場所 `ios/Shift/Resources/AlarmSounds/<id>.caf`(`system` 以外の 11 個)
 - AlarmKit には拡張子つきの名前で渡す: `.named("bell.caf")`。ファイルが同梱されていなければ `.default`
 - 設定のキー: `alarmSound`(アカウントで引き継ぐ。`SyncedPrefs.keys` に入れる)、`alarmPreviewVolume`(この端末だけ。初期値 0.3)
 - テストで鳴らすのは 10 秒後。名前は「テスト(<表示名>)」。スヌーズなし。`alarmEntries` に入れない
@@ -55,7 +55,7 @@
 **Files:**
 - Create: `scripts/alarm-sounds/generate.py`
 - Create: `scripts/alarm-sounds/test_generate.py`
-- Create(生成物): `ios/Shift/Resources/AlarmSounds/{beep,bell,marimba,bird,rise,strong,vibrate}.caf`
+- Create(生成物): `ios/Shift/Resources/AlarmSounds/{beep,bell,marimba,bird,rise,strong,buzzer,latin,ethnic,taiko,vibrate}.caf`
 - `.gitignore` に `scripts/alarm-sounds/out/` を足す(試聴ページ用の `.wav` の置き場)
 
 **Interfaces:**
@@ -426,7 +426,7 @@ git commit -m "feat: 試聴を受けて、アラームの内蔵音を調整す�
 
 **Interfaces:**
 - Produces:
-  - `enum AlarmSound: String, CaseIterable, Identifiable { case system, beep, bell, marimba, bird, rise, strong, vibrate }`
+  - `enum AlarmSound: String, CaseIterable, Identifiable { case system, beep, bell, marimba, bird, rise, strong, buzzer, latin, ethnic, taiko, vibrate }`
   - `AlarmSound.title: String`、`AlarmSound.fileName: String?`(`system` は nil、ほかは `"<rawValue>.caf"`)
   - `AlarmSound.settingKey = "alarmSound"`、`AlarmSound.previewVolumeKey = "alarmPreviewVolume"`
   - `static func current(_ defaults: UserDefaults = .standard) -> AlarmSound`
@@ -451,7 +451,7 @@ struct AlarmSoundTests {
         #expect(AlarmSound.system.fileName == nil)
         #expect(AlarmSound.bell.fileName == "bell.caf")
         #expect(AlarmSound.vibrate.fileName == "vibrate.caf")
-        #expect(AlarmSound.allCases.count == 8)
+        #expect(AlarmSound.allCases.count == 12)
     }
 
     @Test func currentFallsBackToSystem() {
@@ -498,7 +498,7 @@ import Foundation
 /// アラームで鳴らす音。system は iPhone の標準の音。vibrate は無音のファイルを鳴らして、振動だけにする
 /// (AlarmKit に無音の選択肢がないため)。音は scripts/alarm-sounds/generate.py で合成して同梱している
 enum AlarmSound: String, CaseIterable, Identifiable {
-    case system, beep, bell, marimba, bird, rise, strong, vibrate
+    case system, beep, bell, marimba, bird, rise, strong, buzzer, latin, ethnic, taiko, vibrate
 
     var id: String { rawValue }
 
@@ -510,12 +510,16 @@ enum AlarmSound: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .system: return "iPhoneの標準の音"
-        case .beep: return "ピピピ"
-        case .bell: return "ベル"
-        case .marimba: return "マリンバ"
-        case .bird: return "鳥のさえずり"
-        case .rise: return "だんだん大きく"
-        case .strong: return "強め"
+        case .beep: return "デジタル"
+        case .bell: return "ドアチャイム"
+        case .marimba: return "朝のメロディ"
+        case .bird: return "さえずり"
+        case .rise: return "夜明け"
+        case .strong: return "スクランブル"
+        case .buzzer: return "ブザー"
+        case .latin: return "ラテン"
+        case .ethnic: return "民族"
+        case .taiko: return "太鼓"
         case .vibrate: return "バイブだけ"
         }
     }
@@ -1063,7 +1067,7 @@ Expected: 成功。`=== RESULT SUMMARY (exit 0) ===` で、`AlarmSoundTests`・`
 
 - [ ] **Step 1: ほかのまとまった変更(アラームの編集・追加、2 タップ目の設定、写真一覧、予定の終了時刻など)がそろっているか、ユーザーに確かめてから、`testflight-v<版>-<番号>` のタグで 1 回だけビルドする**
 - [ ] **Step 2: 実機で確かめる(結果をユーザーと一緒に記録する)**
-  - 6 つの音がそれぞれ鳴る(標準の音に置き換わっていない)
+  - 10 個の音がそれぞれ鳴る(標準の音に置き換わっていない)
   - バイブだけで、音が出ずに振動が続く
   - 30 秒で止まるか、繰り返すか
   - マナーモードでも鳴る
