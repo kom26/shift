@@ -39,6 +39,14 @@ struct AlarmEntry: Codable, Identifiable, Equatable {
     var basisEventId: String? = nil
     /// 鳴ったときに出している名前(予定前なら「カフェ バイト(9:30〜)」)。予定名が変わったら入れ直すために覚えておく
     var title: String? = nil
+    /// アラームごとに選んだ音の id(AlarmSound の rawValue)。nil は「設定と同じ」(前からある記録もこれ)。
+    /// 新しい版で増えた音を古い版が読んでも壊れないよう、enum ではなく文字で持つ
+    var soundId: String? = nil
+    /// いまセットしている音の id。設定の音が変わったら入れ直すために覚えておく
+    var appliedSoundId: String? = nil
+
+    /// アラームごとに選んだ音。知らない id は nil(設定と同じ)
+    var sound: AlarmSound? { soundId.flatMap(AlarmSound.init(rawValue:)) }
 }
 
 enum AlarmMath {

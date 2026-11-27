@@ -1,0 +1,50 @@
+import Foundation
+import Testing
+@testable import Shift
+
+struct AlarmSoundTests {
+    private func defaults() -> UserDefaults {
+        UserDefaults(suiteName: UUID().uuidString)!
+    }
+
+    @Test func fileNames() {
+        #expect(AlarmSound.system.fileName == nil)
+        #expect(AlarmSound.bell.fileName == "bell.caf")
+        #expect(AlarmSound.vibrate.fileName == "vibrate.caf")
+        #expect(AlarmSound.allCases.count == 12)
+    }
+
+    @Test func currentFallsBackToSystem() {
+        let d = defaults()
+        #expect(AlarmSound.current(d) == .system)
+        d.set("bird", forKey: AlarmSound.settingKey)
+        #expect(AlarmSound.current(d) == .bird)
+        d.set("unknown", forKey: AlarmSound.settingKey)
+        #expect(AlarmSound.current(d) == .system)
+    }
+
+    @Test func resolveUsesEntryThenSetting() {
+        let d = defaults()
+        d.set("bell", forKey: AlarmSound.settingKey)
+        #expect(AlarmSound.resolve(nil, defaults: d) == .bell)
+        #expect(AlarmSound.resolve(.strong, defaults: d) == .strong)
+    }
+
+    @Test func oldEntryWithoutSoundDecodes() throws {
+        let json = #"{"id":"a","kind":"clock","minutes":390,"date":"2026-12-01","fireTime":2000000000}"#
+        let e = try JSONDecoder().decode(AlarmEntry.self, from: Data(json.utf8))
+        #expect(e.soundId == nil)
+        #expect(e.sound == nil)
+    }
+
+    @Test func unknownSoundIdMeansSetting() throws {
+        let json = #"{"id":"a","kind":"clock","minutes":390,"date":"2026-12-01","fireTime":2000000000,"soundId":"future"}"#
+        let e = try JSONDecoder().decode(AlarmEntry.self, from: Data(json.utf8))
+        #expect(e.sound == nil)
+    }
+
+    @Test func soundIsSyncedPref() {
+        #expect(SyncedPrefs.keys.contains(AlarmSound.settingKey))
+        #expect(!SyncedPrefs.keys.contains(AlarmSound.previewVolumeKey))
+    }
+}
