@@ -35,6 +35,10 @@ struct AlarmEntry: Codable, Identifiable, Equatable {
     var fireTime: TimeInterval
     /// このアラームのスヌーズの分数(0 はなし)。nil は、セットした当時の設定(古い記録)
     var snoozeMinutes: Int? = nil
+    /// 予定前で、基準にする予定の id。nil は「その日いちばん早い予定」(古い記録もこれ)
+    var basisEventId: String? = nil
+    /// 鳴ったときに出している名前(予定前なら「カフェ バイト(9:30〜)」)。予定名が変わったら入れ直すために覚えておく
+    var title: String? = nil
 }
 
 enum AlarmMath {
@@ -45,22 +49,53 @@ enum AlarmMath {
         return calendar.date(byAdding: .minute, value: minutes, to: start)
     }
 
+    /// その日に始まる、時刻つき・配置済みの予定(開始の早い順)。予定前の基準に選べる予定
+    static func basisEvents(on ds: String, events: [ShiftEvent]) -> [ShiftEvent] {
+        events
+            .filter { $0.placed && !$0.allDay && $0.startDate == ds && Rules.minutes($0.startTime) != nil }
+            .sorted { (Rules.minutes($0.startTime) ?? 0) < (Rules.minutes($1.startTime) ?? 0) }
+    }
+
     /// その日の時刻つき・配置済みの予定のうち、いちばん早い開始(0時からの分)。なければ nil
     static func earliestStartMinutes(on ds: String, events: [ShiftEvent]) -> Int? {
-        events
-            .filter { $0.placed && !$0.allDay && $0.startDate == ds }
-            .compactMap { Rules.minutes($0.startTime) }
-            .min()
+        basisEvents(on: ds, events: events).first.flatMap { Rules.minutes($0.startTime) }
+    }
+
+    /// 予定前の基準にする開始(0時からの分。24:00 開始なら 1440)。
+    /// 基準の予定が消えたり、別の日に動いたりしたときは、その日いちばん早い予定に戻す
+    static func basisStartMinutes(on ds: String, basisEventId: String?, events: [ShiftEvent]) -> Int? {
+        let list = basisEvents(on: ds, events: events)
+        if let id = basisEventId, let e = list.first(where: { $0.id == id }) {
+            return Rules.minutes(e.startTime)
+        }
+        return list.first.flatMap { Rules.minutes($0.startTime) }
+    }
+
+    /// 予定前の基準になる予定。選んだ予定がその日になければ、その日いちばん早い予定
+    static func basisEvent(on ds: String, basisEventId: String?, events: [ShiftEvent]) -> ShiftEvent? {
+        let list = basisEvents(on: ds, events: events)
+        if let id = basisEventId, let e = list.first(where: { $0.id == id }) { return e }
+        return list.first
+    }
+
+    /// 鳴ったときに出す名前。時刻指定は「アラーム 6:30」、予定前は基準の予定名と開始(「カフェ バイト(9:30〜)」)。
+    /// 予定前で基準の予定が見つからなければ「予定2時間前」
+    static func title(preset: AlarmPreset, on ds: String, basisEventId: String?, events: [ShiftEvent]) -> String {
+        guard preset.kind == .beforeShift else { return "アラーム " + preset.label }
+        guard let e = basisEvent(on: ds, basisEventId: basisEventId, events: events),
+              let m = Rules.minutes(e.startTime) else { return preset.label }
+        let name = e.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (name.isEmpty ? "予定" : name) + String(format: "(%d:%02d〜)", m / 60, m % 60)
     }
 
     /// アラームを鳴らす日時。beforeShift でその日に予定がなければ nil
     static func fireDate(preset: AlarmPreset, on ds: String, events: [ShiftEvent],
-                         calendar: Calendar = .current) -> Date? {
+                         basisEventId: String? = nil, calendar: Calendar = .current) -> Date? {
         switch preset.kind {
         case .clock:
             return date(on: ds, minutes: preset.minutes, calendar: calendar)
         case .beforeShift:
-            guard let s = earliestStartMinutes(on: ds, events: events) else { return nil }
+            guard let s = basisStartMinutes(on: ds, basisEventId: basisEventId, events: events) else { return nil }
             return date(on: ds, minutes: s - preset.minutes, calendar: calendar)
         }
     }

@@ -7,7 +7,7 @@ enum SyncedPrefs {
     /// 預ける設定のキー。画面の位置や、開いている状態のようなものは入れない
     static let keys: [String] = [
         "startMonday", "appearance", "calendarBackground", "summaryOn", "payBasis",
-        "conflictWarningOn", "conflictGapMinutes", "alarmSnoozeMinutes",
+        "conflictWarningOn", "conflictGapMinutes", "alarmSnoozeMinutes", "eventSecondTapEdits",
         "monthBarFontDelta", "weekBarFontDelta", "monthBarTitleDelta", "weekBarTitleDelta", "barFont",
         "monthBarThickness", "monthBarOverflowScroll",
         "widget-prefs-small", "widget-prefs-medium",

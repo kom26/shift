@@ -39,6 +39,7 @@ struct CalendarSettingsView: View {
     @AppStorage("startMonday") private var startMonday = false
     @AppStorage("conflictWarningOn") private var conflictWarningOn = true
     @AppStorage("conflictGapMinutes") private var conflictGapMinutes = 0
+    @AppStorage("eventSecondTapEdits") private var eventSecondTapEdits = false
     @FocusState private var gapFocused: Bool
     @State private var showBarFont = false
     @State private var showCalendarBackground = false
@@ -64,6 +65,15 @@ struct CalendarSettingsView: View {
                         Image(systemName: "chevron.right").font(.app(13)).foregroundStyle(.tertiary)
                     }
                 }
+            }
+            Section {
+                Toggle("2回目のタップで予定を編集", isOn: $eventSecondTapEdits)
+            } header: {
+                Text("予定のタップ")
+            } footer: {
+                Text(eventSecondTapEdits
+                     ? "選択中の日の予定をタップすると、その予定の編集画面を開きます。"
+                     : "選択中の日の予定をタップすると、その日の予定一覧を開きます。")
             }
             Section {
                 Toggle("予定重複を赤く注意表示", isOn: $conflictWarningOn)

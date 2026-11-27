@@ -50,6 +50,60 @@ struct AlarmMathTests {
         let c = cal.dateComponents([.day, .hour], from: d)
         #expect(c.day == 26 && c.hour == 22)
     }
+
+    @Test func beforeShiftUsesChosenBasisEvent() throws {
+        let p = AlarmPreset(kind: .beforeShift, minutes: 120)
+        let early = shift("2026-11-30", "09:30")
+        let late = shift("2026-11-30", "19:00")
+        let d = try #require(AlarmMath.fireDate(preset: p, on: "2026-11-30", events: [early, late],
+                                                basisEventId: late.id, calendar: cal))
+        let c = cal.dateComponents([.hour, .minute], from: d)
+        #expect(c.hour == 17 && c.minute == 0)
+    }
+
+    @Test func beforeShiftWithMissingBasisFallsBackToEarliest() throws {
+        let p = AlarmPreset(kind: .beforeShift, minutes: 120)
+        let d = try #require(AlarmMath.fireDate(preset: p, on: "2026-11-30", events: [shift("2026-11-30", "09:30")],
+                                                basisEventId: "deleted", calendar: cal))
+        let c = cal.dateComponents([.hour, .minute], from: d)
+        #expect(c.hour == 7 && c.minute == 30)
+    }
+
+    @Test func beforeShiftFromMidnightStartFiresSameDay() throws {
+        // 23日の 24:00 開始(24日の 0:00)の 2 時間前は、23日の 22:00
+        let p = AlarmPreset(kind: .beforeShift, minutes: 120)
+        let night = shift("2026-11-23", "24:00")
+        let d = try #require(AlarmMath.fireDate(preset: p, on: "2026-11-23", events: [night],
+                                                basisEventId: night.id, calendar: cal))
+        let c = cal.dateComponents([.day, .hour], from: d)
+        #expect(c.day == 23 && c.hour == 22)
+    }
+
+    @Test func titleUsesBasisEventName() {
+        var cafe = shift("2026-11-30", "09:30")
+        cafe.title = "カフェ バイト"
+        var night = shift("2026-11-30", "24:00")
+        night.title = "夜勤"
+        let before = AlarmPreset(kind: .beforeShift, minutes: 120)
+        // いちばん早い予定に紐づくときも、その予定名を出す
+        #expect(AlarmMath.title(preset: before, on: "2026-11-30", basisEventId: nil, events: [night, cafe]) == "カフェ バイト(9:30〜)")
+        #expect(AlarmMath.title(preset: before, on: "2026-11-30", basisEventId: night.id, events: [night, cafe]) == "夜勤(24:00〜)")
+        #expect(AlarmMath.title(preset: before, on: "2026-11-30", basisEventId: nil, events: []) == "予定2時間前")
+        #expect(AlarmMath.title(preset: AlarmPreset(kind: .clock, minutes: 390), on: "2026-11-30", basisEventId: nil, events: [cafe]) == "アラーム 6:30")
+    }
+
+    @Test func titleForUntitledEvent() {
+        let before = AlarmPreset(kind: .beforeShift, minutes: 60)
+        #expect(AlarmMath.title(preset: before, on: "2026-11-30", basisEventId: nil, events: [shift("2026-11-30", "08:00")]) == "予定(8:00〜)")
+    }
+
+    @Test func basisEventsAreSortedAndSkipAllDay() {
+        var allDay = shift("2026-11-30", "08:00")
+        allDay.allDay = true
+        let a = shift("2026-11-30", "19:00"), b = shift("2026-11-30", "09:30")
+        let list = AlarmMath.basisEvents(on: "2026-11-30", events: [a, allDay, b, shift("2026-12-01", "07:00")])
+        #expect(list.map(\.id) == [b.id, a.id])
+    }
 }
 
 @MainActor

@@ -45,6 +45,8 @@ struct EventEditor: View {
     @State private var lastValidEndDate: Date
     @State private var lastValidEndTime: String
     @State private var endWarningVisible = false
+    /// 終了を、開始の 1 時間後に付いていかせるか。新しい予定で、まだ終了を自分で触っていないあいだだけ
+    @State private var endFollowsStart: Bool
     @State private var endWarningTask: Task<Void, Never>?
     @State private var labelId: String?
     /// 個別カラー。オフのときは職場やラベルの色に付いていく
@@ -84,6 +86,7 @@ struct EventEditor: View {
         _startTime = State(initialValue: original.startTime ?? "09:00")
         _endTime = State(initialValue: original.endTime ?? "18:00")
         _lastValidEndTime = State(initialValue: original.endTime ?? "18:00")
+        _endFollowsStart = State(initialValue: isNew && original.endTime == nil)
         _workplaceId = State(initialValue: original.workplaceId)
         _breakInNight = State(initialValue: original.breakInNight)
         _labelId = State(initialValue: original.labelId)
@@ -262,7 +265,7 @@ struct EventEditor: View {
             }
             .onChange(of: start) { normalizeEnd() }
             .onChange(of: end) { validateEndEdit() }
-            .onChange(of: startTime) { breakText = ""; normalizeEnd() }
+            .onChange(of: startTime) { breakText = ""; startTimeChanged() }
             .onChange(of: endTime) { validateEndEdit() }
             .onChange(of: hasDate) { normalizeEnd() }
             .onChange(of: allDay) { normalizeEnd() }
@@ -722,6 +725,33 @@ struct EventEditor: View {
     }
 
     /// 開始側の編集で終了が開始より前になったら終了日を進める(終日は 終了日 >= 開始日)。
+    /// 開始時刻を変えたとき。新しい予定で終了をまだ触っていなければ、終了を開始の 1 時間後にする。
+    /// 開始が終了より後になったときも、終了を翌日に回さず、開始の 1 時間後にする
+    private func startTimeChanged() {
+        guard !allDay else { return normalizeEnd() }
+        let endBeforeStart = hasDate && Rules.isEndBeforeStart(
+            startDate: Rules.format(start), startTime: startTime,
+            endDate: Rules.format(end), endTime: endTime)
+        if endFollowsStart || endBeforeStart {
+            setEndOneHourAfterStart()
+        } else {
+            normalizeEnd()
+        }
+    }
+
+    /// 終了を、開始の 1 時間後にする。23:30 開始なら翌日の 0:30。24 時以降の開始(24:30 など)は、同じ日の 25:30 の表記
+    private func setEndOneHourAfterStart() {
+        guard let sm = Rules.minutes(startTime) else { return normalizeEnd() }
+        let e = sm + 60
+        let format = { (m: Int) in String(format: "%02d:%02d", m / 60, m % 60) }
+        if sm < 1440 && e >= 1440 {
+            let next = hasDate ? (Rules.parse(Rules.addDays(Rules.format(start), 1)) ?? start) : end
+            applyEnd(date: next, time: format(e - 1440))
+        } else {
+            applyEnd(date: hasDate ? start : end, time: format(min(e, Rules.maxEndMinutes)))
+        }
+    }
+
     /// 終了側の最後の有効値も更新するので、終了の検証(validateEndEdit)は何もしない
     private func normalizeEnd() {
         guard hasDate else { return }
@@ -756,6 +786,8 @@ struct EventEditor: View {
         let dateChanged = Rules.format(end) != Rules.format(lastValidEndDate)
         let timeChanged = endTime != lastValidEndTime
         guard dateChanged || timeChanged else { return }
+        // 自分で終了を変えたら、もう開始には付いていかない
+        endFollowsStart = false
         if timeChanged {
             breakText = ""
             let next = Rules.normalizedEndDate(

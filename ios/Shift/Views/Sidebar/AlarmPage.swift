@@ -15,7 +15,7 @@ struct AlarmPage: View {
 
     private var active: Bool { stamp != nil }
     private var maxHour: Int { kind == .clock ? 23 : 12 }
-    private var minuteItems: [Int] { kind == .clock ? Array(0..<60) : Array(stride(from: 0, to: 60, by: 5)) }
+    private var minuteItems: [Int] { Array(0..<60) }
 
     private var totalMinutes: Int { hour * 60 + minute }
 
@@ -73,7 +73,7 @@ struct AlarmPage: View {
     /// 右の操作。上から、時刻・予定前の切り替え、スヌーズ、セットのボタン(高さに合わせて間を広げる)
     private func controls(height: CGFloat) -> some View {
         VStack(spacing: 4) {
-            TwoWayPicker("種類", selection: $kind, first: ("時刻", AlarmPreset.Kind.clock), second: ("予定前", AlarmPreset.Kind.beforeShift))
+            TwoWayPicker("種類", selection: $kind, first: ("時刻指定", AlarmPreset.Kind.clock), second: ("予定前", AlarmPreset.Kind.beforeShift))
             .disabled(active)
             .onChange(of: kind) { _, new in
                 if new == .clock {

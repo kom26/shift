@@ -16,6 +16,8 @@ final class AlarmService {
     enum Outcome: Equatable {
         case set, removed
         case noShift, past, denied, unsupported, failed
+        /// 同じ日に、同じアラームがもうある(予定一覧の「アラームを追加」から)
+        case duplicate
     }
 
     /// 設定のスヌーズの分数(0 はスヌーズなし)。これからセットするアラームに使う
@@ -45,26 +47,49 @@ final class AlarmService {
         guard await authorize() else { return .denied }
         let id = UUID().uuidString
         let snooze = Self.snoozeMinutes
-        guard await schedule(id: id, at: fire, spec: spec, snooze: snooze) else { return .failed }
+        let title = AlarmMath.title(preset: spec, on: ds, basisEventId: nil, events: store.events)
+        guard await schedule(id: id, at: fire, title: title, snooze: snooze) else { return .failed }
         store.addAlarmEntry(AlarmEntry(id: id, kind: spec.kind, minutes: spec.minutes, date: ds,
-                                       fireTime: fire.timeIntervalSince1970, snoozeMinutes: snooze))
+                                       fireTime: fire.timeIntervalSince1970, snoozeMinutes: snooze, title: title))
         return .set
     }
 
-    /// セット済みのアラームの内容(時刻・予定前の長さ・スヌーズ)を直す。鳴る時刻は、その日の予定から決め直す
-    func update(_ entry: AlarmEntry, spec: AlarmPreset, snooze: Int, store: Store) async -> Outcome {
+    /// 予定一覧の「アラームを追加」から、日付 ds に新しくアラームをかける(スタンプと違って、同じものがあっても解除しない)
+    func add(spec: AlarmPreset, on ds: String, basisEventId: String?, snooze: Int, store: Store) async -> Outcome {
         guard Self.isSupported else { return .unsupported }
-        guard let fire = AlarmMath.fireDate(preset: spec, on: entry.date, events: store.events) else { return .noShift }
+        let basis = spec.kind == .beforeShift ? basisEventId : nil
+        if store.alarmEntries.contains(where: {
+            $0.date == ds && $0.kind == spec.kind && $0.minutes == spec.minutes && $0.basisEventId == basis
+        }) { return .duplicate }
+        guard let fire = AlarmMath.fireDate(preset: spec, on: ds, events: store.events, basisEventId: basis) else { return .noShift }
+        guard fire > Date() else { return .past }
+        guard await authorize() else { return .denied }
+        let id = UUID().uuidString
+        let title = AlarmMath.title(preset: spec, on: ds, basisEventId: basis, events: store.events)
+        guard await schedule(id: id, at: fire, title: title, snooze: snooze) else { return .failed }
+        store.addAlarmEntry(AlarmEntry(id: id, kind: spec.kind, minutes: spec.minutes, date: ds,
+                                       fireTime: fire.timeIntervalSince1970, snoozeMinutes: snooze,
+                                       basisEventId: basis, title: title))
+        return .set
+    }
+
+    /// セット済みのアラームの内容(時刻・予定前の長さ・基準の予定・スヌーズ)を直す。鳴る時刻は、その日の予定から決め直す
+    func update(_ entry: AlarmEntry, spec: AlarmPreset, basisEventId: String?, snooze: Int, store: Store) async -> Outcome {
+        guard Self.isSupported else { return .unsupported }
+        let basis = spec.kind == .beforeShift ? basisEventId : nil
+        guard let fire = AlarmMath.fireDate(preset: spec, on: entry.date, events: store.events, basisEventId: basis) else { return .noShift }
         guard fire > Date() else { return .past }
         guard await authorize() else { return .denied }
         await cancel(id: entry.id)
-        guard await schedule(id: entry.id, at: fire, spec: spec, snooze: snooze) else {
+        let title = AlarmMath.title(preset: spec, on: entry.date, basisEventId: basis, events: store.events)
+        guard await schedule(id: entry.id, at: fire, title: title, snooze: snooze) else {
             // 実体のない記録を残さない
             store.removeAlarmEntry(id: entry.id)
             return .failed
         }
         store.updateAlarmEntry(AlarmEntry(id: entry.id, kind: spec.kind, minutes: spec.minutes, date: entry.date,
-                                          fireTime: fire.timeIntervalSince1970, snoozeMinutes: snooze))
+                                          fireTime: fire.timeIntervalSince1970, snoozeMinutes: snooze,
+                                          basisEventId: basis, title: title))
         return .set
     }
 
@@ -102,7 +127,8 @@ final class AlarmService {
             let spec = AlarmPreset(kind: e.kind, minutes: e.minutes)
             let fire: Date
             if e.kind == .beforeShift {
-                guard let f = AlarmMath.fireDate(preset: spec, on: e.date, events: store.events), f > Date() else {
+                guard let f = AlarmMath.fireDate(preset: spec, on: e.date, events: store.events,
+                                                 basisEventId: e.basisEventId), f > Date() else {
                     await cancel(id: e.id)
                     store.removeAlarmEntry(id: e.id)
                     continue
@@ -111,18 +137,22 @@ final class AlarmService {
             } else {
                 fire = Date(timeIntervalSince1970: e.fireTime)
             }
+            // 予定前は、基準の予定名(と開始)を出す。予定名が変わったり、いちばん早い予定が入れ替わったりしたら入れ直す
+            let title = AlarmMath.title(preset: spec, on: e.date, basisEventId: e.basisEventId, events: store.events)
+            let snooze = e.snoozeMinutes ?? Self.snoozeMinutes
             let missing = existing.map { !$0.contains(e.id) } ?? false
             if missing {
                 if authorized == nil { authorized = await authorize() }
                 guard authorized == true,
-                      await schedule(id: e.id, at: fire, spec: spec, snooze: e.snoozeMinutes ?? Self.snoozeMinutes) else { continue }
-                if abs(fire.timeIntervalSince1970 - e.fireTime) >= 1 {
-                    store.updateAlarmFireTime(id: e.id, to: fire.timeIntervalSince1970)
+                      await schedule(id: e.id, at: fire, title: title, snooze: snooze) else { continue }
+                if abs(fire.timeIntervalSince1970 - e.fireTime) >= 1 || e.title != title {
+                    store.updateAlarmFireTime(id: e.id, to: fire.timeIntervalSince1970, title: title)
                 }
-            } else if e.kind == .beforeShift, abs(fire.timeIntervalSince1970 - e.fireTime) >= 1 {
+            } else if e.kind == .beforeShift,
+                      abs(fire.timeIntervalSince1970 - e.fireTime) >= 1 || e.title != title {
                 await cancel(id: e.id)
-                if await schedule(id: e.id, at: fire, spec: spec, snooze: e.snoozeMinutes ?? Self.snoozeMinutes) {
-                    store.updateAlarmFireTime(id: e.id, to: fire.timeIntervalSince1970)
+                if await schedule(id: e.id, at: fire, title: title, snooze: snooze) {
+                    store.updateAlarmFireTime(id: e.id, to: fire.timeIntervalSince1970, title: title)
                 } else {
                     store.removeAlarmEntry(id: e.id)
                 }
@@ -163,10 +193,10 @@ final class AlarmService {
         return false
     }
 
-    private func schedule(id: String, at date: Date, spec: AlarmPreset, snooze snoozeMinutes: Int) async -> Bool {
+    private func schedule(id: String, at date: Date, title titleText: String, snooze snoozeMinutes: Int) async -> Bool {
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *), let uuid = UUID(uuidString: id) {
-            let title = LocalizedStringResource(stringLiteral: spec.kind == .clock ? "アラーム \(spec.label)" : spec.label)
+            let title = LocalizedStringResource(stringLiteral: titleText)
             // スヌーズ(0 ならボタンを出さない)。押すと、その分あとにもう一度鳴る
             let snooze: AlarmButton? = snoozeMinutes > 0
                 ? AlarmButton(text: LocalizedStringResource(stringLiteral: "スヌーズ"),

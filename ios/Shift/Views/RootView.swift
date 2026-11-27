@@ -61,6 +61,8 @@ struct RootView: View {
     @AppStorage(CalendarBackground.personalKey) private var calendarBackgroundKey = ""
     @AppStorage("summaryOn") private var summaryOn = false
     @AppStorage("unplacedCollapsed") private var unplacedCollapsed = false
+    /// 選択中の日の予定バーをもう一度タップしたとき、予定の編集を開くか(オフなら、その日の予定一覧を開く)
+    @AppStorage("eventSecondTapEdits") private var eventSecondTapEdits = false
 
     @State private var anchor = Rules.today()
     @State private var editing: EditorTarget?
@@ -685,7 +687,7 @@ struct RootView: View {
                 if sharedView.isOpen {
                     photosButton
                     // 共有カレンダーでは、週計の代わりに、その共有カレンダーの設定(インフォ)を開く
-                    Button { calendarDetail = sharedView.calendar } label: {
+                    Button { closingDaySheet { calendarDetail = sharedView.calendar } } label: {
                         Image(systemName: "gearshape")
                             .font(.app(20))
                             .foregroundStyle(Color.primary)
@@ -707,7 +709,7 @@ struct RootView: View {
                 }
                 if !sharedView.isOpen {
                 photosButton
-                Button { showFilter = true } label: {
+                Button { closingDaySheet { showFilter = true } } label: {
                     Image(systemName: store.isFiltering || sharedView.isOverlaying
                           ? "line.3.horizontal.decrease.circle.fill"
                           : "line.3.horizontal.decrease.circle")
@@ -724,9 +726,20 @@ struct RootView: View {
         .padding(.vertical, 8)
     }
 
+    /// 予定一覧(半分の高さ)を開いたまま、後ろの上のボタンを押したとき。シートは 1 枚しか出せないので、
+    /// 予定一覧を閉じてから、閉じ終わるのを待って開く(開いていなければ、すぐ開く)
+    private func closingDaySheet(_ open: @escaping () -> Void) {
+        guard dayTarget != nil else {
+            open()
+            return
+        }
+        dayTarget = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { open() }
+    }
+
     /// 写真の一覧を開く。自分のカレンダーでは絞り込みの左、共有カレンダーでは設定の左
     private var photosButton: some View {
-        Button { showPhotos = true } label: {
+        Button { closingDaySheet { showPhotos = true } } label: {
             Image(systemName: "photo.on.rectangle.angled")
                 .font(.app(20))
                 .foregroundStyle(Color.primary)
@@ -860,6 +873,8 @@ struct RootView: View {
             case .failed:
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
                 showToast("アラームをセットできませんでした")
+            case .duplicate:
+                break
             }
         }
     }
@@ -984,9 +999,10 @@ struct RootView: View {
         }
     }
 
-    /// 予定バーのタップ: 最初のタップは、バーに触れていても日付セルの選択。その日が選択済みなら編集
+    /// 予定バーのタップ: 最初のタップは、バーに触れていても日付セルの選択。
+    /// その日が選択済みなら、設定に合わせて予定一覧(初期設定)か、予定の編集を開く
     private func tapEvent(_ event: ShiftEvent, on date: String) {
-        if alarmStamp == nil, stampId == nil, selectedDate == date {
+        if eventSecondTapEdits, alarmStamp == nil, stampId == nil, selectedDate == date {
             edit(event)
         } else {
             tapDay(date)

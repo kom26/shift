@@ -12,6 +12,8 @@ struct DaySheet: View {
     @State private var annivId: String?
     /// 変更・削除を開いているアラーム
     @State private var editingAlarm: AlarmEntry?
+    /// 左上のボタンから、この日に新しくアラームをかける画面を開いているか
+    @State private var addingAlarm = false
     /// 共有カレンダーなど、見るだけのときは false(予定追加のボタンを出さない)
     let canAdd: Bool
     let onSelectPayday: (String) -> Void
@@ -142,12 +144,15 @@ struct DaySheet: View {
             }
             .navigationDestination(item: $annivId) { AnniversaryDetail(id: $0, asOf: date) }
             .sheet(item: $editingAlarm) { AlarmEditSheet(entry: $0) }
+            .sheet(isPresented: $addingAlarm) { AlarmEditSheet(addingOn: date) }
             .sheet(item: $adding) { addEditor($0) }
             .sheet(item: $taskEdit) { TaskEditor(original: $0.task, isNew: $0.isNew) }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // 右上の ⊕ で、この日に予定を追加する(閉じるのは、画面を下げる)。
                 // その左の旗で、この日を締切にした開始・締切予定を追加する(自分のカレンダーだけ。共有カレンダーには入れられない)
+                // 左上で、この日に新しくアラームをかける(自分のカレンダーだけ。アラームは自分の予定から鳴らす)
+                if canAdd && !shared.isOpen && AlarmService.isSupported { alarmToolbarItem }
                 if canAdd && !shared.isOpen { taskToolbarItem }
                 if canAdd { addToolbarItem }
             }
@@ -185,6 +190,26 @@ struct DaySheet: View {
                 .background(Color(.secondarySystemFill), in: Circle())
         }
         .accessibilityLabel("この日に開始・締切予定を追加")
+    }
+
+    /// 新しくアラームをかけるボタン(左上。右上の旗・⊕ と同じ大きさの丸で、アラームの色)
+    private var alarmButton: some View {
+        Button { addingAlarm = true } label: {
+            AlarmAddIcon(size: 18)
+                .frame(width: 36, height: 36)
+                .background(Theme.alarm.opacity(0.16), in: Circle())
+        }
+        .accessibilityLabel("この日にアラームを追加")
+    }
+
+    @ToolbarContentBuilder
+    private var alarmToolbarItem: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarLeading) { alarmButton }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) { alarmButton }
+        }
     }
 
     @ToolbarContentBuilder

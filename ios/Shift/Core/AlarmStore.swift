@@ -28,7 +28,8 @@ extension Store {
     func hasAlarm(on ds: String) -> Bool { alarmCount(on: ds) > 0 }
 
     func alarmEntry(matching spec: AlarmPreset, on ds: String) -> AlarmEntry? {
-        alarmEntries.first { $0.date == ds && $0.kind == spec.kind && $0.minutes == spec.minutes }
+        // スタンプでかけるのは、基準の予定を選ばない(その日いちばん早い予定の)アラームだけ
+        alarmEntries.first { $0.date == ds && $0.kind == spec.kind && $0.minutes == spec.minutes && $0.basisEventId == nil }
     }
 
     /// ds の日に鳴るアラームの時刻(0時からの分)。週表示の線用。基準日と別の日に鳴るものも含む
@@ -60,9 +61,11 @@ extension Store {
         persistAlarms()
     }
 
-    func updateAlarmFireTime(id: String, to fireTime: TimeInterval) {
+    /// 鳴る時刻(と、出している名前)を入れ替える。title が nil なら名前はそのまま
+    func updateAlarmFireTime(id: String, to fireTime: TimeInterval, title: String? = nil) {
         guard let i = alarmEntries.firstIndex(where: { $0.id == id }) else { return }
         alarmEntries[i].fireTime = fireTime
+        if let title { alarmEntries[i].title = title }
         persistAlarms()
     }
 
