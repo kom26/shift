@@ -14,36 +14,11 @@ import wave
 SAMPLE_RATE = 22050
 SECONDS = 30
 FRAMES = SAMPLE_RATE * SECONDS
-# AlarmKit は音を最後まで流すと、頭からくり返して鳴らす(実機で確かめた)。
-# メロディや流れのない音は、この長さ(秒)の 1 回りだけにして、ファイルを小さくする。ここにない音は 30 秒
-LOOP_SECONDS = {
-    "beep": 2.0,
-    "bell": 8.0,
-    "bird": 8.0,
-    "strong": 1.8,
-    "buzzer": 2.8,
-    "latin": 4.0,
-    "taiko": 8.3,
-    "vibrate": 2.0,
-}
-# 終わりからはみ出す余韻の分。くり返す音は、はみ出した分を頭に重ねて、つなぎ目で切れないようにする
-TAIL_SECONDS = 3
-_length = float(SECONDS)
-
-
-def length():
-    """いま作っている音の長さ(秒)"""
-    return _length
-
-
-def frames_of(name):
-    """その音のサンプル数"""
-    return int(round(LOOP_SECONDS.get(name, SECONDS) * SAMPLE_RATE))
 PEAK = 0.89  # 割れないよう、いちばん大きいところをこの大きさにそろえる
 
 
 def blank():
-    return [0.0] * (int(round(length() * SAMPLE_RATE)) + TAIL_SECONDS * SAMPLE_RATE)
+    return [0.0] * FRAMES
 
 
 def add_tone(buf, start, dur, freq, partials=((1.0, 1.0),), decay=None, attack=0.005, gain=1.0):
@@ -53,7 +28,7 @@ def add_tone(buf, start, dur, freq, partials=((1.0, 1.0),), decay=None, attack=0
     rel = min(0.01, dur / 4)
     for k in range(n):
         i = s0 + k
-        if i >= len(buf):
+        if i >= FRAMES:
             break
         t = k / SAMPLE_RATE
         env = min(1.0, t / attack) if attack > 0 else 1.0
@@ -75,7 +50,7 @@ def add_sweep(buf, start, dur, f0, f1, gain=1.0):
     phase = 0.0
     for k in range(n):
         i = s0 + k
-        if i >= len(buf):
+        if i >= FRAMES:
             break
         x = k / n
         f = f0 + (f1 - f0) * x
@@ -95,7 +70,7 @@ def beep():
     """ピピピッ、ピピピッ。定番の電子音"""
     buf = blank()
     t = 0.0
-    while t < length():
+    while t < SECONDS:
         for j in range(3):
             add_tone(buf, t + j * 0.15, 0.08, 2000, ((1.0, 1.0), (3.0, 0.25)))
         t += 1.0
@@ -113,7 +88,7 @@ def bell():
     rnd = random.Random(11)
     notes = [1046.5, 1174.66, 1318.51, 1567.98, 1760.0]
     t = 0.1
-    while t < length() - 0.2:
+    while t < SECONDS - 0.2:
         add_tone(buf, t, 2.2, rnd.choice(notes), METAL_PARTIALS, decay=0.9, attack=0.002, gain=rnd.uniform(0.55, 1.0))
         t += rnd.choice([0.12, 0.18, 0.25, 0.6, 0.9, 1.4])
     return buf
@@ -145,7 +120,7 @@ def marimba():
         add_drum(buf, at, f * 2, f * 2, 0.02, 0.004, 0.8, rnd, gain=0.12 * gain)  # バチが当たる「コッ」
 
     t = 0.0
-    while t < length():
+    while t < SECONDS:
         at = t
         for f, n in melody:
             if n == 1:
@@ -168,7 +143,7 @@ def bird():
     buf = blank()
     rnd = random.Random(7)  # 毎回同じ音になるよう、乱数の種を決める
     t = 0.2
-    while t < length() - 0.5:
+    while t < SECONDS - 0.5:
         if rnd.random() < 0.6:
             # チチチッ: 上がる短い声を 2〜4 回
             for _ in range(rnd.randint(2, 4)):
@@ -193,7 +168,7 @@ def add_shaker(buf, start, dur, rnd, gain=1.0):
     n = int(dur * SAMPLE_RATE)
     for k in range(n):
         i = s0 + k
-        if i >= len(buf):
+        if i >= FRAMES:
             break
         t = k / SAMPLE_RATE
         env = min(1.0, t / 0.004) * math.exp(-t / (dur / 3))
@@ -258,7 +233,7 @@ def rise():
     # リズム: シェイカー(8 分音符、裏を強く)と、小さな太鼓(1 拍ごと)。日の出に向けて強く
     t = 15.0
     k = 0
-    while t < length() - 0.05:
+    while t < SECONDS - 0.05:
         lift = 0.6 + 0.4 * min(1.0, (t - 15.0) / 7.5)
         add_shaker(buf, t, 0.08, rnd, gain=(0.12 if k % 2 else 0.06) * lift)
         if k % 2 == 0:
@@ -266,7 +241,7 @@ def rise():
         t += 0.25
         k += 1
     ramp_end = 22 * SAMPLE_RATE
-    for i in range(len(buf)):
+    for i in range(FRAMES):
         buf[i] *= 0.15 + 0.85 * min(1.0, i / ramp_end)
     return buf
 
@@ -275,7 +250,7 @@ def strong():
     """高めの音を速く連打する、いちばんうるさい音"""
     buf = blank()
     t = 0.0
-    while t < length():
+    while t < SECONDS:
         for j in range(8):
             add_tone(buf, t + j * 0.1, 0.05, 2600, ((1.0, 1.0), (3.0, 0.33), (5.0, 0.2)), attack=0.002)
         t += 0.9
@@ -301,7 +276,7 @@ def buzzer():
             k += 1
 
     t = 0.0
-    while t < length():
+    while t < SECONDS:
         burst(t, 1.2)
         t += 1.4
     return buf
@@ -314,7 +289,7 @@ def add_drum(buf, start, f0, f1, dur, decay, noise, rnd, gain=1.0):
     phase = 0.0
     for k in range(n):
         i = s0 + k
-        if i >= len(buf):
+        if i >= FRAMES:
             break
         t = k / SAMPLE_RATE
         f = f1 + (f0 - f1) * math.exp(-t / 0.03)
@@ -338,7 +313,7 @@ def latin():
     bell_steps = [0, 4, 8, 12, 16, 20, 24, 28]
     clave_steps = [0, 6, 12, 20, 24]
     t = 0.0
-    while t < length():
+    while t < SECONDS:
         for k in timbale_hi:
             add_drum(buf, t + k * step, 700, 520, 0.25, 0.09, 0.5, rnd)
         for k in timbale_lo:
@@ -359,7 +334,7 @@ def add_voice(buf, start, dur, f_from, f_to, glide=0.25, gain=1.0):
     phase = 0.0
     for k in range(n):
         i = s0 + k
-        if i >= len(buf):
+        if i >= FRAMES:
             break
         t = k / SAMPLE_RATE
         x = min(1.0, t / glide) if glide > 0 else 1.0
@@ -385,7 +360,7 @@ def ethnic():
     rnd = random.Random(3)
     # 低いうなり(ラ 110Hz)。馬頭琴や喉歌のように、倍音を多めに
     drone = tuple((h, 0.5 / h) for h in range(1, 13))
-    add_tone(buf, 0.0, length(), 110.0, drone, attack=0.8, gain=0.22)
+    add_tone(buf, 0.0, SECONDS, 110.0, drone, attack=0.8, gain=0.22)
     A3, C4, D4, E4, G4, A4, C5 = 220.0, 261.63, 293.66, 329.63, 392.0, 440.0, 523.25
     # (始まり, 長さ, すくい上げる前の高さ, 高さ): 「アーーイ ヤー」、「ヤ ア ア」と返す
     phrase = [
@@ -393,7 +368,7 @@ def ethnic():
         (4.0, 0.5, G4, G4), (4.5, 0.5, E4, E4), (5.0, 1.6, D4, E4),
     ]
     t = 0.0
-    while t < length():
+    while t < SECONDS:
         # 太鼓: 始まりに大きく 2 つ、そのあと拍ごとに
         add_drum(buf, t, 150, 55, 0.9, 0.35, 0.35, rnd, gain=1.3)
         add_drum(buf, t + 0.55, 150, 55, 0.9, 0.35, 0.35, rnd, gain=1.0)
@@ -436,7 +411,7 @@ def taiko():
     ]
     t = 1.9
     bar = 0
-    while t < length():
+    while t < SECONDS:
         if bar % 4 == 3:
             # 4 小節ごとに「ドドドドドン!」
             for j in range(10):
@@ -502,27 +477,11 @@ def write_wav(path, samples):
         w.writeframes(pcm16(samples))
 
 
-def finish(name, buf):
-    """入れ物を、その音の長さにそろえる。くり返す音は、はみ出した余韻を頭に重ねる(くり返したときに切れ目が出ないように)"""
-    n = frames_of(name)
-    out = buf[:n]
-    if name in LOOP_SECONDS:
-        for i in range(n, len(buf)):
-            out[i % n] += buf[i]
-    return out
-
-
-def make_sound(name):
-    global _length
-    _length = LOOP_SECONDS.get(name, float(SECONDS))
-    return normalize(finish(name, SOUNDS[name]()))
-
-
 def main(caf_dir, wav_dir):
     os.makedirs(caf_dir, exist_ok=True)
     os.makedirs(wav_dir, exist_ok=True)
-    for name in SOUNDS:
-        samples = make_sound(name)
+    for name, make in SOUNDS.items():
+        samples = normalize(make())
         write_caf(os.path.join(caf_dir, name + ".caf"), samples)
         write_wav(os.path.join(wav_dir, name + ".wav"), samples)
         print("wrote", name)
