@@ -63,6 +63,7 @@ struct SharedEventEditor: View {
     /// 付けた通知(この端末だけ)と、「通知」の欄を開いているか
     @State private var reminders: [EventReminder]
     @State private var showReminders: Bool
+    @State private var reminderEditing: ReminderEditing?
 
     enum Field: Hashable { case title, startTime, endTime }
     enum TimePanel: Hashable { case start, end }
@@ -117,6 +118,11 @@ struct SharedEventEditor: View {
 
     private var canSave: Bool {
         !title.trimmingCharacters(in: .whitespaces).isEmpty && !endsBeforeStart && !saving
+    }
+
+    /// 通知の届く時刻を決めるための、いまの下書きの見かけの予定
+    private var reminderTarget: ReminderTarget {
+        .event(SharedReminders.record(built(), calendarId: "", reminders: []).event)
     }
 
     private func built() -> SharedEvent {
@@ -489,9 +495,7 @@ struct SharedEventEditor: View {
                                      onFieldFocus: { scrollToField($0, proxy: proxy) },
                                      reminderChip: hasDate && !showReminders ? { withAnimation { showReminders = true } } : nil)
                     if hasDate && showReminders {
-                        ReminderSection(reminders: $reminders,
-                                        target: .event(SharedReminders.record(built(), calendarId: "", reminders: []).event),
-                                        isShared: true)
+                        ReminderSection(reminders: $reminders, target: reminderTarget, editing: $reminderEditing)
                     }
                 }
                 if failed {
@@ -511,6 +515,7 @@ struct SharedEventEditor: View {
             .onDisappear { if ownsSession { attachments.discardIfUncommitted() } }
             // 入力の途中か(ウィジェットから開いたとき、途中の画面は残す)
             .tracksUnsaved(built())
+            .reminderPicker(editing: $reminderEditing, reminders: $reminders, target: { reminderTarget }, isShared: true)
             .navigationTitle(target.isNew ? "共有カレンダーに追加" : "共有の予定を編集")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

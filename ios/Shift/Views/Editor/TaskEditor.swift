@@ -46,6 +46,7 @@ struct TaskEditor: View {
     /// 付けた通知と、「通知」の欄を開いているか
     @State private var reminders: [EventReminder]
     @State private var showReminders: Bool
+    @State private var reminderEditing: ReminderEditing?
     @State private var openPanel: TimePanel?
     @State private var typed = ""
     /// 締切の時刻を、開始に合わせたことを、少しのあいだ知らせる
@@ -137,7 +138,7 @@ struct TaskEditor: View {
                                      onFieldFocus: { scrollToBottom($0, proxy: proxy) },
                                      reminderChip: canRemind && !showReminders ? { withAnimation { showReminders = true } } : nil)
                     if canRemind && showReminders {
-                        ReminderSection(reminders: $reminders, target: .task(build()))
+                        ReminderSection(reminders: $reminders, target: .task(build()), editing: $reminderEditing)
                     }
                     if !isNew && onCommit == nil {
                         Section {
@@ -162,6 +163,7 @@ struct TaskEditor: View {
                     if new == nil || panel(for: new!) == nil { closeTimePanel() }
                 }
             }
+            .reminderPicker(editing: $reminderEditing, reminders: $reminders, target: { .task(build()) })
             .navigationTitle(isNew && onCommit == nil ? "開始・締切予定を追加" : "開始・締切予定を編集")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

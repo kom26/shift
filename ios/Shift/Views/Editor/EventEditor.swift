@@ -40,6 +40,7 @@ struct EventEditor: View {
     /// 付けた通知と、「通知」の欄を開いているか
     @State private var reminders: [EventReminder]
     @State private var showReminders: Bool
+    @State private var reminderEditing: ReminderEditing?
     @State private var typed = ""
     @State private var workplaceId: String?
     @State private var breakInNight: Bool?
@@ -207,7 +208,7 @@ struct EventEditor: View {
                                  onFieldFocus: { scrollToBottom($0, proxy: proxy) },
                                  reminderChip: canRemind && !showReminders ? { withAnimation { showReminders = true } } : nil)
                 if canRemind && showReminders {
-                    ReminderSection(reminders: $reminders, target: .event(build()))
+                    ReminderSection(reminders: $reminders, target: .event(build()), editing: $reminderEditing)
                 }
                 if !favoriteMode && onCommit == nil {
                     Section {
@@ -246,6 +247,7 @@ struct EventEditor: View {
                 if new == .title { scrollToBottom(Self.titleRowId, proxy: proxy) }
             }
             }
+            .reminderPicker(editing: $reminderEditing, reminders: $reminders, target: { .event(build()) })
             .navigationTitle(favoriteMode ? (isNew ? "よく使う予定を追加" : "よく使う予定を編集") : (isNew ? "予定を追加" : "予定を編集"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
