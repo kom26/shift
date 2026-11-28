@@ -210,6 +210,8 @@ struct AttachmentFields: View {
     var calendarId: String?
     /// メモ・URL の欄に入力しはじめたとき(と、メモが伸びたとき)に、その欄(の id)が全部見えるところまで、画面をスクロールしてもらう
     var onFieldFocus: (String) -> Void = { _ in }
+    /// 「+ 通知」のチップを押したとき(nil ならチップを出さない)
+    var reminderChip: (() -> Void)?
     static let memoFieldId = "attachMemoField"
     static let urlFieldId = "attachUrlField"
     static let imageFieldId = "attachImageField"
@@ -228,8 +230,10 @@ struct AttachmentFields: View {
     @Environment(\.openURL) private var openURL
 
     init(memo: Binding<String>, url: Binding<String>, imageId: Binding<String?>, outsideTap: Int, session: AttachmentSession,
-         calendarId: String? = nil, onFieldFocus: @escaping (String) -> Void = { _ in }) {
+         calendarId: String? = nil, onFieldFocus: @escaping (String) -> Void = { _ in },
+         reminderChip: (() -> Void)? = nil) {
         self.session = session
+        self.reminderChip = reminderChip
         self.calendarId = calendarId
         self.onFieldFocus = onFieldFocus
         _memo = memo
@@ -252,6 +256,9 @@ struct AttachmentFields: View {
     }
 
     private static let order: [Kind] = [.memo, .image, .url]
+
+    /// チップの行を出すか(閉じたままの欄か、「+ 通知」があるとき)
+    private var showsChipRow: Bool { openKinds.count < Self.order.count || reminderChip != nil }
 
     private func label(_ kind: Kind) -> String {
         switch kind {
@@ -278,12 +285,24 @@ struct AttachmentFields: View {
                         .buttonStyle(.borderless)
                         .transition(.opacity.combined(with: .scale(scale: 0.9)))
                     }
+                    if let reminderChip {
+                        Button { reminderChip() } label: {
+                            Text("+ 通知")
+                                .font(.app(14, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(Theme.accent.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.borderless)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    }
                     Spacer(minLength: 0)
                 }
-                .frame(minHeight: openKinds.count < Self.order.count ? 34 : 1)
+                .frame(minHeight: showsChipRow ? 34 : 1)
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: openKinds.count < Self.order.count ? 4 : 0, leading: 2,
-                                          bottom: openKinds.count < Self.order.count ? 4 : 0, trailing: 0))
+                .listRowInsets(EdgeInsets(top: showsChipRow ? 4 : 0, leading: 2,
+                                          bottom: showsChipRow ? 4 : 0, trailing: 0))
                 .onChange(of: outsideTap) { _, _ in closeEmptyAfterTap() }
                 // 入力しはじめたら、入力欄が全部見えるところまでスクロールする(キーボードに隠れないように)
                 .onChange(of: focus) { _, new in

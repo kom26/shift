@@ -60,6 +60,9 @@ struct SharedEventEditor: View {
     @State private var saving = false
     @State private var failed = false
     @State private var confirmDelete = false
+    /// 付けた通知(この端末だけ)と、「通知」の欄を開いているか
+    @State private var reminders: [EventReminder]
+    @State private var showReminders: Bool
 
     enum Field: Hashable { case title, startTime, endTime }
     enum TimePanel: Hashable { case start, end }
@@ -86,6 +89,9 @@ struct SharedEventEditor: View {
         _memo = State(initialValue: e.memo)
         _url = State(initialValue: e.url)
         _imageId = State(initialValue: e.imageId)
+        let saved = SharedReminders.reminders(for: e.id)
+        _reminders = State(initialValue: saved)
+        _showReminders = State(initialValue: !saved.isEmpty)
     }
 
     /// "2026-11-10" と "09:30" から日時を作る(時刻が無ければ、指定の時)
@@ -480,7 +486,13 @@ struct SharedEventEditor: View {
                 if target.event.isCalendarOwned {
                     AttachmentFields(memo: $memo, url: $url, imageId: $imageId, outsideTap: outsideTap, session: attachments,
                                      calendarId: attachmentCalendarId,
-                                     onFieldFocus: { scrollToField($0, proxy: proxy) })
+                                     onFieldFocus: { scrollToField($0, proxy: proxy) },
+                                     reminderChip: hasDate && !showReminders ? { withAnimation { showReminders = true } } : nil)
+                    if hasDate && showReminders {
+                        ReminderSection(reminders: $reminders,
+                                        target: .event(SharedReminders.record(built(), calendarId: "", reminders: []).event),
+                                        isShared: true)
+                    }
                 }
                 if failed {
                     Section { Text("保存できませんでした。通信を確認してください。").foregroundStyle(.red) }
@@ -511,12 +523,19 @@ struct SharedEventEditor: View {
                             let e = built()
                             // 保存先を変えたときは、その共有カレンダーに新しく保存する(開いているカレンダーとは限らない)
                             let ok: Bool
+                            var savedCalendarId = attachmentCalendarId ?? ""
                             if let flow, !flow.isAtOrigin, let cid = flow.destination {
                                 ok = await shared.save(e, inCalendar: cid)
+                                savedCalendarId = cid
                             } else {
                                 ok = await shared.save(e)
                             }
                             if ok {
+                                // 通知は、ほかの参加者に見えないよう、この端末にだけ置く
+                                if target.event.isCalendarOwned {
+                                    SharedReminders.save(e, calendarId: savedCalendarId, reminders: e.placed ? reminders : [])
+                                    ReminderService.shared.refreshAttached()
+                                }
                                 attachments.commit(keeping: e.imageId)
                                 store.rememberColor(color)
                                 dismiss()
@@ -546,6 +565,8 @@ struct SharedEventEditor: View {
                 Button("削除", role: .destructive) {
                     Task {
                         if await shared.delete(id: target.event.id) {
+                            SharedReminders.remove(eventId: target.event.id)
+                            ReminderService.shared.refreshAttached()
                             // 付いていた画像も、保存先から消す
                             if let id = target.event.imageId { await AttachmentCloud.remove(id) }
                             dismiss()

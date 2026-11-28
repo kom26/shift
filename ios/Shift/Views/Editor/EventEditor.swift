@@ -37,6 +37,9 @@ struct EventEditor: View {
     @State private var adjustmentText: String
     @State private var dailyWageText: String
     @State private var registerFavorite = false
+    /// 付けた通知と、「通知」の欄を開いているか
+    @State private var reminders: [EventReminder]
+    @State private var showReminders: Bool
     @State private var typed = ""
     @State private var workplaceId: String?
     @State private var breakInNight: Bool?
@@ -76,6 +79,8 @@ struct EventEditor: View {
         _memo = State(initialValue: original.memo)
         _url = State(initialValue: original.url ?? "")
         _imageId = State(initialValue: original.imageId)
+        _reminders = State(initialValue: original.reminders ?? [])
+        _showReminders = State(initialValue: !(original.reminders ?? []).isEmpty)
         _color = State(initialValue: original.color)
         _start = State(initialValue: Rules.parse(original.startDate ?? "") ?? Date())
         let initialEnd = Rules.parse(original.endDate ?? original.startDate ?? "") ?? Date()
@@ -108,6 +113,8 @@ struct EventEditor: View {
     }
 
     private var canSave: Bool { !title.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// 通知を付けられるか(日付のある予定だけ。よく使う予定・画像取り込みの確認では付けない)
+    private var canRemind: Bool { !favoriteMode && onCommit == nil && hasDate }
     private var startDateText: String? { hasDate ? Rules.format(start) : nil }
     private var endDateText: String? { hasDate ? Rules.format(end) : nil }
     private var total: Int? {
@@ -197,7 +204,11 @@ struct EventEditor: View {
                     }
                 }
                 AttachmentFields(memo: $memo, url: $url, imageId: $imageId, outsideTap: outsideTap, session: attachments,
-                                 onFieldFocus: { scrollToBottom($0, proxy: proxy) })
+                                 onFieldFocus: { scrollToBottom($0, proxy: proxy) },
+                                 reminderChip: canRemind && !showReminders ? { withAnimation { showReminders = true } } : nil)
+                if canRemind && showReminders {
+                    ReminderSection(reminders: $reminders, target: .event(build()))
+                }
                 if !favoriteMode && onCommit == nil {
                     Section {
                         Toggle("よく使う予定にも登録", isOn: $registerFavorite)
@@ -853,6 +864,7 @@ struct EventEditor: View {
         e.barShowsTitle = barShowsTitle ? true : nil
         e.adjustment = Int(adjustmentText).flatMap { $0 == 0 ? nil : $0 }
         e.dailyWage = Int(dailyWageText).flatMap { $0 == 0 ? nil : $0 }
+        e.reminders = (favoriteMode || reminders.isEmpty) ? nil : reminders
         return e
     }
 

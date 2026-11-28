@@ -43,6 +43,9 @@ struct TaskEditor: View {
     @State private var dueTimed: Bool
     @State private var dueTime: String
     @State private var confirmDelete = false
+    /// 付けた通知と、「通知」の欄を開いているか
+    @State private var reminders: [EventReminder]
+    @State private var showReminders: Bool
     @State private var openPanel: TimePanel?
     @State private var typed = ""
     /// 締切の時刻を、開始に合わせたことを、少しのあいだ知らせる
@@ -65,6 +68,8 @@ struct TaskEditor: View {
         _linkDots = State(initialValue: original.linkDots == true)
         _url = State(initialValue: original.url ?? "")
         _imageId = State(initialValue: original.imageId)
+        _reminders = State(initialValue: original.reminders ?? [])
+        _showReminders = State(initialValue: !(original.reminders ?? []).isEmpty)
         _hasStart = State(initialValue: original.hasStart)
         _startDay = State(initialValue: original.startDate.flatMap(Rules.parse) ?? original.dueDate.flatMap(Rules.parse) ?? Rules.parse(Rules.today()) ?? Date())
         // 最初は、開始オフ・時間オフ、締切オン・時間オフ(すでにある項目は、その通り)
@@ -129,7 +134,11 @@ struct TaskEditor: View {
                         }
                     }
                     AttachmentFields(memo: $memo, url: $url, imageId: $imageId, outsideTap: outsideTap, session: attachments,
-                                     onFieldFocus: { scrollToBottom($0, proxy: proxy) })
+                                     onFieldFocus: { scrollToBottom($0, proxy: proxy) },
+                                     reminderChip: canRemind && !showReminders ? { withAnimation { showReminders = true } } : nil)
+                    if canRemind && showReminders {
+                        ReminderSection(reminders: $reminders, target: .task(build()))
+                    }
                     if !isNew && onCommit == nil {
                         Section {
                             Button("削除", role: .destructive) { confirmDelete = true }
@@ -194,6 +203,9 @@ struct TaskEditor: View {
     }
 
     /// いまの入力で作った開始・締切(保存するときと同じ)
+    /// 通知を付けられるか(開始か締切があるとき。画像取り込みの確認では付けない)
+    private var canRemind: Bool { onCommit == nil && (hasStart || hasDue) }
+
     private func build() -> TaskItem {
         var t = original
         t.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -208,6 +220,7 @@ struct TaskEditor: View {
         t.dueDate = dates.due
         t.dueTime = TaskItem.orderedDueTime(startDate: t.startDate, startTime: t.startTime, dueDate: t.dueDate,
                                             dueTime: hasDue && dueTimed ? dueTime : nil)
+        t.reminders = reminders.isEmpty ? nil : reminders
         return t
     }
 
