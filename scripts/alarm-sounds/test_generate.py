@@ -51,13 +51,13 @@ class GenerateTest(unittest.TestCase):
         for i in IDS:
             rate, bits, ch, little, samples = read_caf(os.path.join(self.caf_dir, i + ".caf"))
             self.assertEqual((rate, bits, ch, little), (22050.0, 16, 1, True), i)
-            self.assertEqual(len(samples), FRAMES, i)
+            self.assertEqual(len(samples), generate.frames_of(i), i)
 
     def test_wav_format_and_length(self):
         for i in IDS:
             with wave.open(os.path.join(self.wav_dir, i + ".wav")) as w:
                 self.assertEqual((w.getframerate(), w.getsampwidth(), w.getnchannels()), (22050, 2, 1), i)
-                self.assertEqual(w.getnframes(), FRAMES, i)
+                self.assertEqual(w.getnframes(), generate.frames_of(i), i)
 
     def test_vibrate_is_silent_and_others_are_loud(self):
         for i in IDS:
@@ -68,6 +68,19 @@ class GenerateTest(unittest.TestCase):
             else:
                 self.assertGreater(peak, 20000, i)
                 self.assertLessEqual(peak, 32767, i)
+
+    def test_lengths(self):
+        # メロディや流れのある音は 30 秒、くり返す音は 1 回りだけ
+        for i in ["marimba", "rise", "ethnic"]:
+            self.assertEqual(generate.frames_of(i), FRAMES, i)
+        for i in ["beep", "bell", "bird", "strong", "buzzer", "latin", "taiko", "vibrate"]:
+            self.assertLess(generate.frames_of(i), FRAMES // 3, i)
+
+    def test_loop_has_no_jump_at_seam(self):
+        # くり返したときのつなぎ目(最後のサンプル → 最初のサンプル)で、大きく飛ばない
+        for i in ["beep", "bell", "strong", "buzzer", "latin", "taiko"]:
+            samples = read_caf(os.path.join(self.caf_dir, i + ".caf"))[4]
+            self.assertLess(abs(samples[0] - samples[-1]), 8000, i)
 
     def test_rise_gets_louder(self):
         samples = read_caf(os.path.join(self.caf_dir, "rise.caf"))[4]

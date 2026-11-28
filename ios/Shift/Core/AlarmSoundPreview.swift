@@ -2,7 +2,7 @@ import AVFoundation
 import AudioToolbox
 import Observation
 
-/// 音の一覧の試聴。同梱した音を最後まで流す。バイブだけは、標準の振動を 1 秒おきに 30 秒くり返す。
+/// 音の一覧の試聴。同梱した音を最後まで流す(短い音は、くり返して 30 秒くらい)。バイブだけは、標準の振動を 1 秒おきに 30 秒くり返す。
 /// マナーモードでも聞こえるよう、再生のあいだだけ .playback にする(アラームはマナーモードでも鳴るため)
 @MainActor
 @Observable
@@ -29,6 +29,8 @@ final class AlarmSoundPreview: NSObject, AVAudioPlayerDelegate {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
         p.volume = volume
+        // 短い音(数秒の 1 回り)は、アラームと同じようにくり返して、30 秒くらい流す
+        if p.duration > 0 { p.numberOfLoops = max(0, Int((30 / p.duration).rounded(.up)) - 1) }
         p.delegate = self
         p.play()
         player = p
