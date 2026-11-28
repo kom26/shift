@@ -672,7 +672,7 @@ struct RootView: View {
                     .disabled(sharedView.isOpen && !sharedView.canCreate)
                     .opacity(sharedView.isOpen && !sharedView.canCreate ? 0.5 : 1)
                     .sheet(isPresented: $showShotImport) {
-                        ScreenshotImportSheet(onAdded: { showToast("\($0)件の予定を追加しました") },
+                        ScreenshotImportSheet(onMessage: { showToast($0) },
                                               onAddedTasks: { showToast("\($0)件の開始・締切を追加しました") })
                     }
                 }

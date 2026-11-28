@@ -9,6 +9,8 @@ struct ScreenshotImportSheet: View {
     var reader: ScreenshotReading = FirebaseScreenshotReader()
     /// 予定を追加したあとに、追加した件数を知らせる(トースト用)
     var onAdded: (Int) -> Void = { _ in }
+    /// 取り込んだあとの知らせ(「2件を追加・1件を差し替え・1件を削除しました」)。nil なら onAdded で件数だけ渡す
+    var onMessage: ((String) -> Void)? = nil
     /// 開始・締切を追加したあとに、追加した件数を知らせる(トースト用)
     var onAddedTasks: (Int) -> Void = { _ in }
 
@@ -43,6 +45,9 @@ struct ScreenshotImportSheet: View {
     /// 重複する予定の扱い(読み取った日の id から引ける。選んでいなければ、どちらも残す)
     @State private var dupChoices: [String: DupChoice] = [:]
     @State private var dupTarget: DupTarget?
+    /// 休みの日に、カレンダーに残っている予定をどうするか(行ごと。未選択は残す)
+    @State private var offChoices: [String: OffChoice] = [:]
+    @State private var offTarget: DupTarget?
     /// 年月の指定(写真に年月の表記がないとき)
     @State private var yearMonthOn = false
     @State private var year = Calendar.current.component(.year, from: Date())
@@ -71,16 +76,35 @@ struct ScreenshotImportSheet: View {
     /// 前の日から続く予定も、その日のセルに出るので含める(時間が違っても、同じ日なら出す)
     private func duplicates(of line: ShiftLine) -> [ShiftEvent] {
         guard !line.off, let ev = draft(line), let date = ev.startDate else { return [] }
-        // バーの開始日が同じ予定だけが対象(前の日から続く予定は数えない)
-        return store.events.filter { e in
+        return sameGroupEvents(on: date, workplaceId: ev.workplaceId, labelId: ev.labelId)
+    }
+
+    /// 休みと読み取った日に、カレンダーに残っている同じ職場(職場を選んでいなければ同じラベル)の予定。
+    /// どちらも選んでいないときは、どれが自分のシフトか分からないので数えない
+    private func leftovers(of line: ShiftLine) -> [ShiftEvent] {
+        guard line.off else { return [] }
+        return sameGroupEvents(on: line.date, workplaceId: workplaceId, labelId: workplaceId == nil ? labelId : nil)
+    }
+
+    /// その日に始まる、同じ職場(なければ同じラベル)の予定。バーの開始日が同じ予定だけが対象(前の日から続く予定は数えない)
+    private func sameGroupEvents(on date: String, workplaceId: String?, labelId: String?) -> [ShiftEvent] {
+        store.events.filter { e in
             guard e.placed, e.startDate == date else { return false }
             // 職場は、予定の職場 ID のほか、職場 ID が無くてもタイトルが職場名と同じ予定も、その職場として数える(予定の職場の決め方と同じ)
             let w = store.workplace(for: e)
-            if let id = ev.workplaceId { return w?.id == id }
-            if let l = ev.labelId { return w == nil && e.labelId == l }
+            if let id = workplaceId { return w?.id == id }
+            if let l = labelId { return w == nil && e.labelId == l }
             return false
         }
     }
+
+    /// 重複のある日(取り込む行だけ。読み取れなかった日は、時間を入れるまで数えない)
+    private var dupLines: [ShiftLine] {
+        lines.filter { included.contains($0.id) && !($0.missing && edited[$0.id] == nil) && !duplicates(of: $0).isEmpty }
+    }
+
+    /// 休みなのに、カレンダーに予定が残っている日
+    private var offLines: [ShiftLine] { lines.filter { !leftovers(of: $0).isEmpty } }
 
     private var overnightGroups: [OvernightGroup] { ShiftLineImport.overnightGroups(of: lines) }
     private func resolved(_ line: ShiftLine) -> ShiftLine { ShiftLineImport.resolved(line, spanChoices) }
@@ -111,7 +135,17 @@ struct ScreenshotImportSheet: View {
     }
 
     private var missingTitleCount: Int { lines.filter(needsTitle).count }
-    private var canAdd: Bool { addCount > 0 && missingTitleCount == 0 }
+    /// 差し替え(いまの予定を消して入れる)の件数。追加の件数(plainAddCount)には入れない
+    private var replaceCount: Int { dupLines.filter { isImported($0) && choice($0) == .replace }.count }
+    private var plainAddCount: Int { addCount - replaceCount }
+    /// 休みの日に残っていた予定を消す件数(日の数)
+    private var removeCount: Int { offLines.filter { offChoices[$0.id] == .remove }.count }
+    private var canAdd: Bool { (addCount > 0 || removeCount > 0) && missingTitleCount == 0 }
+
+    /// すべて「取り込んだ予定を優先」になっているか(一括のボタンを押せなくする)
+    private var allPreferIncoming: Bool {
+        dupLines.allSatisfy { dupChoices[$0.id] == .replace } && offLines.allSatisfy { offChoices[$0.id] == .remove }
+    }
 
     var body: some View {
         NavigationStack {
@@ -433,6 +467,7 @@ struct ScreenshotImportSheet: View {
             included = Set(result.filter { !$0.off && !$0.missing }.map(\.id))
             edited = [:]
             dupChoices = [:]
+            offChoices = [:]
             spanChoices = OvernightChoices()
             // すぐには進まず、読み取りが終わったことを見せてから、ボタンで確認・変更の画面へ
             step = .done
@@ -570,6 +605,7 @@ struct ScreenshotImportSheet: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 0))
                 }
             }
+            bulkSection
             if !overnightGroups.isEmpty {
                 Section {
                     Button { showSpanSheet = true } label: {
@@ -595,12 +631,19 @@ struct ScreenshotImportSheet: View {
         }
         .safeAreaInset(edge: .bottom) {
             Button { add() } label: {
-                Text(addCount == 0 ? "追加する予定がありません"
-                     : (missingTitleCount > 0 ? "タイトル未入力が\(missingTitleCount)件あります" : "\(addCount)件を追加"))
-                    .font(.app(16, weight: .bold))
-                    .foregroundStyle(Theme.onAccent)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(Theme.accent.opacity(canAdd ? 1 : 0.4), in: RoundedRectangle(cornerRadius: 14))
+                Group {
+                    if addCount == 0 && removeCount == 0 {
+                        Text("追加する予定がありません")
+                    } else if missingTitleCount > 0 {
+                        Text("タイトル未入力が\(missingTitleCount)件あります")
+                    } else {
+                        confirmLabel
+                    }
+                }
+                .font(.app(16, weight: .bold))
+                .foregroundStyle(Theme.onAccent)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(Theme.accent.opacity(canAdd ? 1 : 0.4), in: RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
             .disabled(!canAdd)
@@ -625,6 +668,13 @@ struct ScreenshotImportSheet: View {
                 DupChoiceSheet(dateText: dateText(resolved(line).date), byLabel: incoming.workplaceId == nil,
                                existing: duplicates(of: line), incoming: incoming,
                                choice: Binding(get: { choice(line) }, set: { dupChoices[line.id] = $0 }))
+            }
+        }
+        .sheet(item: $offTarget) { target in
+            if let line = lines.first(where: { $0.id == target.id }) {
+                OffChoiceSheet(dateText: dateText(line.date), byLabel: workplaceId == nil, existing: leftovers(of: line),
+                               date: line.date,
+                               choice: Binding(get: { offChoices[line.id] ?? .keep }, set: { offChoices[line.id] = $0 }))
             }
         }
         .sheet(item: $lineEdit) { target in
@@ -686,14 +736,17 @@ struct ScreenshotImportSheet: View {
             .buttonStyle(.borderless)
             .listRowBackground(Color.red.opacity(0.06))
         } else if line.off {
-            HStack(spacing: 10) {
-                Image(systemName: "minus.circle").foregroundStyle(.tertiary)
-                Text(dateText(line.date)).fontWeight(.semibold).frame(width: 84, alignment: .leading)
-                Text("休み(追加しない)")
-                Spacer()
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 10) {
+                    Image(systemName: "minus.circle").foregroundStyle(.tertiary)
+                    Text(dateText(line.date)).fontWeight(.semibold).frame(width: 84, alignment: .leading)
+                    Text("休み(追加しない)")
+                    Spacer()
+                }
+                .font(.app(15))
+                .foregroundStyle(.secondary)
+                offChip(line)
             }
-            .font(.app(15))
-            .foregroundStyle(.secondary)
         } else {
             VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
@@ -753,26 +806,117 @@ struct ScreenshotImportSheet: View {
     @ViewBuilder
     private func dupChip(_ line: ShiftLine) -> some View {
         if included.contains(line.id), !duplicates(of: line).isEmpty {
-            let c = choice(line)
+            let c = dupChoices[line.id]
             Button { dupTarget = DupTarget(id: line.id) } label: {
                 // まだ選んでいないときは案内、選んだあとは、選んだ内容
-                HStack(spacing: 4) {
-                    Text(dupChoices[line.id] == nil ? "既に同日に予定があります"
-                         : "同日予定・" + (c == .keep ? "取り込まない" : c == .replace ? "置き換え" : "どちらも残す"))
-                    // ボタンだと分かるように、矢印と枠を付ける
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
-                }
-                .font(.app(11, weight: .bold))
-                .foregroundStyle(Color.orange)
-                .padding(.leading, 9)
-                .padding(.trailing, 7)
-                .padding(.vertical, 4)
-                .background(Color.orange.opacity(0.15), in: Capsule())
-                .overlay(Capsule().stroke(Color.orange.opacity(0.6), lineWidth: 1))
+                chipLabel(c == nil ? "既に同日に予定があります"
+                          : "同日予定・" + (c == .keep ? "いまの予定を残す" : c == .replace ? "取り込んだ予定を残す" : "どちらも残す"),
+                          decided: c == .keep || c == .replace)
             }
             .buttonStyle(.borderless)
             .padding(.leading, 44)
         }
+    }
+
+    /// 休みの日に、カレンダーに予定が残っている行のチップ。押すと、その日だけの選択が開く
+    @ViewBuilder
+    private func offChip(_ line: ShiftLine) -> some View {
+        if !leftovers(of: line).isEmpty {
+            let c = offChoices[line.id]
+            Button { offTarget = DupTarget(id: line.id) } label: {
+                chipLabel(c == nil ? "カレンダーに予定が残っています" : (c == .remove ? "カレンダーの予定・消す" : "カレンダーの予定・残す"),
+                          decided: c != nil)
+            }
+            .buttonStyle(.borderless)
+            .padding(.leading, 30)
+        }
+    }
+
+    /// チップの見た目。まだ決めていない(未選択・どちらも残す)ときはオレンジ、どちらかの予定を選んだら緑
+    private func chipLabel(_ text: String, decided: Bool) -> some View {
+        let tint = decided ? Theme.deltaUp : Color.orange
+        // ボタンだと分かるように、矢印と枠を付ける
+        return HStack(spacing: 4) {
+            Text(text)
+            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+        }
+        .font(.app(11, weight: .bold))
+        .foregroundStyle(tint)
+        .padding(.leading, 9)
+        .padding(.trailing, 7)
+        .padding(.vertical, 4)
+        .background(tint.opacity(0.15), in: Capsule())
+        .overlay(Capsule().stroke(tint.opacity(0.6), lineWidth: 1))
+    }
+
+    /// 同じ職場の予定がある日の、まとめての案内。「一括で取り込んだ予定を優先する」で、重複の日は差し替え、休みの日は削除にする
+    @ViewBuilder
+    private var bulkSection: some View {
+        let d = dupLines.count, o = offLines.count
+        if d + o > 0 {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("\(workplaceId == nil ? "同じラベル" : "同じ職場")の予定がある日が\(d + o)日あります", systemImage: "calendar")
+                        .font(.app(14, weight: .bold))
+                    Text(d > 0 && o > 0 ? "重複予定が\(d)日と、休みなのにカレンダーに予定が残っている日が\(o)日あります。"
+                         : d > 0 ? "重複予定が\(d)日あります。" : "休みなのにカレンダーに予定が残っている日が\(o)日あります。")
+                        .font(.app(12))
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Button {
+                            dupLines.forEach { dupChoices[$0.id] = .replace }
+                            offLines.forEach { offChoices[$0.id] = .remove }
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        } label: {
+                            Text("一括で取り込んだ予定を優先する")
+                                .font(.app(13, weight: .bold))
+                                .foregroundStyle(allPreferIncoming ? Color.secondary : Theme.onAccent)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(allPreferIncoming ? Color(.tertiarySystemFill) : Theme.accent, in: Capsule())
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(allPreferIncoming)
+                        if !dupChoices.isEmpty || !offChoices.isEmpty {
+                            Button {
+                                dupChoices = [:]
+                                offChoices = [:]
+                            } label: {
+                                Text("元に戻す")
+                                    .font(.app(13, weight: .bold))
+                                    .foregroundStyle(Theme.accent)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 7)
+                                    .overlay(Capsule().stroke(Theme.accent, lineWidth: 1.5))
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                    Text("※一括変更後も確定するまで修正できます。")
+                        .font(.app(12))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            }
+            .listRowBackground(Color.orange.opacity(0.12))
+        }
+    }
+
+    /// 確定ボタンの中身。追加・差替え・削除の 3 つを、いつも出す(0 件は薄く)
+    private var confirmLabel: some View {
+        HStack(spacing: 12) {
+            ForEach([("追加", plainAddCount), ("差替え", replaceCount), ("削除", removeCount)], id: \.0) { label, n in
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(label).font(.app(13, weight: .bold))
+                    Text("\(n)").font(.app(18, weight: .bold).monospacedDigit())
+                    Text("件").font(.app(12, weight: .bold))
+                }
+                .opacity(n > 0 ? 1 : 0.6)
+            }
+            Rectangle().fill(Theme.onAccent.opacity(0.4)).frame(width: 1, height: 22)
+            Text("確定")
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// 一覧に出す時間(直した予定は、直した時間)
@@ -794,6 +938,10 @@ struct ScreenshotImportSheet: View {
             let start = draft(line)?.startDate
             duplicates(of: line).filter { $0.startDate == start }.forEach { store.delete(id: $0.id) }
         }
+        // 休みと読み取った日に残っていた予定は、「消す」を選んだ日だけ消す
+        let removed = offLines.filter { offChoices[$0.id] == .remove }
+        removed.forEach { line in leftovers(of: line).forEach { store.delete(id: $0.id) } }
+        let replaced = chosen.filter { choice($0) == .replace && !duplicates(of: $0).isEmpty }.count
         // 直した予定は、直した内容のまま。それ以外は、まとめて設定から作る
         let events = chosen.flatMap { line -> [ShiftEvent] in
             if let e = edited[line.id] { return [e] }
@@ -802,7 +950,15 @@ struct ScreenshotImportSheet: View {
         }
         events.forEach { store.save($0) }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        onAdded(events.count)
+        if let onMessage {
+            var parts: [String] = []
+            if events.count - replaced > 0 { parts.append("\(events.count - replaced)件を追加") }
+            if replaced > 0 { parts.append("\(replaced)件を差し替え") }
+            if !removed.isEmpty { parts.append("\(removed.count)件を削除") }
+            onMessage(parts.isEmpty ? "変更はありません" : parts.joined(separator: "・") + "しました")
+        } else {
+            onAdded(events.count)
+        }
         dismiss()
     }
 }
