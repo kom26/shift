@@ -33,11 +33,13 @@ struct ShiftEvent: Codable, Identifiable, Equatable {
     var url: String? = nil
     /// 付けた画像の名前(この端末の `AttachmentStore` に入っている)。nil は無い
     var imageId: String? = nil
+    /// 付けた通知。nil は無い
+    var reminders: [EventReminder]? = nil
 
     static let screenshotSource = "screenshot"
 
     enum CodingKeys: String, CodingKey {
-        case id, title, memo, color, startDate, endDate, placed, allDay, startTime, endTime, workHours, workplaceId, breakInNight, barShowsTitle, adjustment, dailyWage, labelId, ownColor, updatedAt, updatedBy, source, url, imageId
+        case id, title, memo, color, startDate, endDate, placed, allDay, startTime, endTime, workHours, workplaceId, breakInNight, barShowsTitle, adjustment, dailyWage, labelId, ownColor, updatedAt, updatedBy, source, url, imageId, reminders
     }
 
     /// 以前のレイヤー(複数)。読むだけで、書き出さない
@@ -98,6 +100,7 @@ extension ShiftEvent {
         source = try c.decodeIfPresent(String.self, forKey: .source)
         url = try c.decodeIfPresent(String.self, forKey: .url).nonEmpty
         imageId = try c.decodeIfPresent(String.self, forKey: .imageId).nonEmpty
+        reminders = c.decodeReminders(forKey: .reminders)
         if let l = try c.decodeIfPresent(String.self, forKey: .labelId) {
             labelId = l
         } else if workplaceId == nil {

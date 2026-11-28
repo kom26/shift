@@ -19,6 +19,8 @@ struct TaskItem: Codable, Identifiable, Equatable {
     var imageId: String? = nil
     /// 開始と締切のあいだを点線でつなぐか(月のカレンダーとウィジェット)。nil・false は、つながない
     var linkDots: Bool? = nil
+    /// 付けた通知。nil は無い
+    var reminders: [EventReminder]? = nil
 
     /// 最初に選ばれている色。色の並び(`Store.defaultColors`)の、左から 5 個目の赤。通常予定の最初の色(左端のグレー)とは別。ウィジェットでも使う Core なので、画面の部品は参照しない
     static let defaultColor = Store.defaultColors[4]
@@ -47,7 +49,7 @@ struct TaskItem: Codable, Identifiable, Equatable {
     var isPlain: Bool { !hasStart && !hasDue }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, color, startDate, startTime, dueDate, dueTime, done, memo, url, imageId, linkDots
+        case id, title, color, startDate, startTime, dueDate, dueTime, done, memo, url, imageId, linkDots, reminders
     }
 
     init(id: String, title: String, color: String, startDate: String?, startTime: String?,
@@ -79,6 +81,7 @@ struct TaskItem: Codable, Identifiable, Equatable {
         url = try c.decodeIfPresent(String.self, forKey: .url).nonEmpty
         imageId = try c.decodeIfPresent(String.self, forKey: .imageId).nonEmpty
         linkDots = try c.decodeIfPresent(Bool.self, forKey: .linkDots)
+        reminders = c.decodeReminders(forKey: .reminders)
     }
 }
 
