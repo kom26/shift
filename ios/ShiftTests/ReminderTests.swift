@@ -161,3 +161,36 @@ struct ReminderDecodeTests {
         #expect(back.reminders == t.reminders)
     }
 }
+
+struct SharedRemindersTests {
+    private func defaults() -> UserDefaults { UserDefaults(suiteName: UUID().uuidString)! }
+
+    private func shared(_ id: String, start: String = "09:30") -> SharedEvent {
+        SharedEvent(id: id, ownerUid: "u", sourceKey: "", title: "会議", startDate: "2026-11-30", endDate: "2026-11-30",
+                    startTime: start, endTime: "10:30", allDay: false, name: "", color: "#000000")
+    }
+
+    @Test func saveSyncRemove() {
+        let d = defaults()
+        SharedReminders.save(shared("a"), calendarId: "c1", reminders: [before(30)], d)
+        #expect(SharedReminders.reminders(for: "a", d).count == 1)
+        // 時間が変わった予定を読んだら、写しが新しくなる
+        #expect(SharedReminders.sync(calendarId: "c1", events: [shared("a", start: "11:00")], d))
+        #expect(SharedReminders.all(d)["a"]?.startTime == "11:00")
+        // 読めた予定が 0 件のときは消さない
+        #expect(!SharedReminders.sync(calendarId: "c1", events: [], d))
+        // もうない予定の通知は消す
+        #expect(SharedReminders.sync(calendarId: "c1", events: [shared("b")], d))
+        #expect(SharedReminders.all(d)["a"] == nil)
+        SharedReminders.save(shared("b"), calendarId: "c1", reminders: [before(30)], d)
+        SharedReminders.remove(eventId: "b", d)
+        #expect(SharedReminders.all(d).isEmpty)
+    }
+
+    @Test func emptyRemindersRemoveRecord() {
+        let d = defaults()
+        SharedReminders.save(shared("a"), calendarId: "c1", reminders: [before(30)], d)
+        SharedReminders.save(shared("a"), calendarId: "c1", reminders: [], d)
+        #expect(SharedReminders.all(d).isEmpty)
+    }
+}
