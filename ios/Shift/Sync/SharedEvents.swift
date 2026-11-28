@@ -794,6 +794,7 @@ final class SharedViewState {
         guard overlayListeners[cid] != nil else { return }
         overlayLatest[cid] = list
         rebuildOverlay()
+        if SharedReminders.sync(calendarId: cid, events: list) { ReminderService.shared.refreshAttached() }
         if list.contains(where: { overlayMembers[cid]?[$0.ownerUid] == nil }) {
             Task { await loadOverlayMembers(cid) }
         }
@@ -849,6 +850,8 @@ final class SharedViewState {
         items = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         loading = false
         rebuild()
+        // 共有カレンダーの予定に付けた通知の、予定の写しを新しくする(時間が変わっていれば入れ直す)
+        if SharedReminders.sync(calendarId: id, events: list) { ReminderService.shared.refreshAttached() }
         // 名前を知らない参加者の予定が届いたら、参加者を取り直す
         if list.contains(where: { names[$0.ownerUid] == nil }) {
             Task { await loadNames() }

@@ -138,10 +138,65 @@ final class AlarmService {
         return .set
     }
 
+    // MARK: 予定に付けたアラーム
+
+    /// 予定に付けたアラームで、いまセットしているもの(id → 鳴る時刻・名前・音・スヌーズの印)。この端末だけ。
+    /// 入れ直すかどうかの判定と、片づけで残すアラームに使う
+    static let reminderLedgerKey = "reminder-alarm-ledger"
+
+    static func reminderAlarmIds(_ d: UserDefaults = .standard) -> Set<String> {
+        Set((d.dictionary(forKey: reminderLedgerKey) as? [String: String] ?? [:]).keys)
+    }
+
+    /// 予定に付けたアラームを wanted のとおりにそろえる(なくなったものは消し、変わったものは入れ直す)
+    func syncReminderAlarms(_ wanted: [ReminderService.Upcoming]) async {
+        guard Self.isSupported else { return }
+        let d = UserDefaults.standard
+        var ledger = d.dictionary(forKey: Self.reminderLedgerKey) as? [String: String] ?? [:]
+        let wantedIds = Set(wanted.map { $0.reminder.id })
+        for id in ledger.keys where !wantedIds.contains(id) {
+            await cancel(id: id)
+            ledger[id] = nil
+        }
+        let existing = scheduledIds()
+        var authorized: Bool?
+        for u in wanted {
+            let r = u.reminder
+            let sound = AlarmSound.resolve(r.sound)
+            let snooze = r.snoozeMinutes ?? Self.snoozeMinutes
+            let sign = "\(Int(u.fire.timeIntervalSince1970))|\(u.alarmTitle)|\(sound.rawValue)|\(snooze)"
+            let present = existing.map { $0.contains(r.id) } ?? true
+            if ledger[r.id] == sign && present { continue }
+            if authorized == nil { authorized = await authorize() }
+            guard authorized == true else { break }
+            await cancel(id: r.id)
+            ledger[r.id] = await schedule(id: r.id, at: u.fire, title: u.alarmTitle, snooze: snooze, sound: sound) ? sign : nil
+        }
+        d.set(ledger, forKey: Self.reminderLedgerKey)
+    }
+
+    func alarmPermission() -> ReminderService.Permission {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            switch AlarmManager.shared.authorizationState {
+            case .authorized: return .allowed
+            case .denied: return .denied
+            default: return .notAsked
+            }
+        }
+        #endif
+        return .denied
+    }
+
+    func requestAlarmPermission() async -> Bool { await authorize() }
+
     /// 起動時・復帰時・予定を直したときの同期。過ぎた記録を消し、予定前のアラームは予定の変更に合わせて入れ直す。
     /// 重なって呼ばれたときは、1 つずつ順に行う(同じアラームを二重に入れ直さないため)
     func refresh(store: Store) async {
-        guard Self.isSupported else { return }
+        guard Self.isSupported else {
+            await ReminderService.shared.refresh(store: store)
+            return
+        }
         if refreshing {
             rerun = true
             return
@@ -152,6 +207,8 @@ final class AlarmService {
             await refreshOnce(store: store)
         } while rerun
         refreshing = false
+        // 予定に付けた通知・アラームも、続けて入れ直す(予定を直したとき・設定の音を変えたときなど)
+        await ReminderService.shared.refresh(store: store)
     }
 
     /// iCloud 経由で引き継いだ記録で、この端末に実体がないアラームは、許可を取ってから入れ直す
@@ -201,7 +258,8 @@ final class AlarmService {
         }
         // 別の端末で解除されたアラームが、この端末に残っていれば消す(テストで鳴らしたものは残す)
         if let existing {
-            let keep = Set(store.alarmEntries.map { $0.id })
+            // 予定に付けたアラームも消さない
+            let keep = Set(store.alarmEntries.map { $0.id }).union(Self.reminderAlarmIds())
             let now = Date()
             testAlarms = testAlarms.filter { now < $0.value.addingTimeInterval(300) }
             for id in existing where !Self.keepsScheduled(id: id, entryIds: keep, testAlarms: testAlarms, now: now) {

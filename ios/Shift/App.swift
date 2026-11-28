@@ -1,6 +1,7 @@
 import FirebaseCore
 import GoogleSignIn
 import SwiftUI
+import UserNotifications
 
 @main
 struct ShiftApp: App {
@@ -23,6 +24,9 @@ struct ShiftApp: App {
         BarFontSize.migrate()
         FirebaseApp.configure()
         let s = Store()
+        // 予定に付けた通知: アプリを開いているあいだも出す。共有カレンダーの予定を読んだときの入れ直しに Store を渡す
+        UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
+        ReminderService.shared.store = s
         s.seedDefaultLabelsIfNeeded()
         s.migrateTitleWorkplacesIfNeeded()
         let a = AccountSync(store: s, backing: FirestoreBacking())

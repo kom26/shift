@@ -87,6 +87,7 @@ targets:
       - path: Shift/Core
         excludes:
           - AlarmService.swift
+          - ReminderService.swift
           - DragState.swift
           - WidgetSync.swift
       - Shift/Views/Theme.swift

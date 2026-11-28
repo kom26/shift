@@ -194,3 +194,20 @@ struct SharedRemindersTests {
         #expect(SharedReminders.all(d).isEmpty)
     }
 }
+
+@MainActor
+struct ReminderServiceTests {
+    @Test func upcomingSkipsPastAndSorts() {
+        var e = cafe("2026-11-30")
+        e.reminders = [before(60), before(1440), clock(2, 9 * 60)]
+        var t = report()
+        t.reminders = [EventReminder(kind: .alarm, timing: .before, minutes: 60, anchor: .due)]
+        let now = tokyo.date(from: DateComponents(year: 2026, month: 11, day: 29, hour: 0))!
+        let list = ReminderService.upcoming(events: [e], tasks: [t], shared: [], now: now, calendar: tokyo)
+        // 2日前の 9:00(11/28)は過ぎている
+        #expect(list.map { dhm($0.fire) } == [[29, 9, 30], [30, 8, 30], [1, 17, 0]])
+        #expect(list[0].content.body == "明日 9:30 から(11/30 9:30〜17:00)")
+        #expect(ReminderService.pick(list, kind: .alarm, limit: 20).map(\.reminder.kind) == [.alarm])
+        #expect(ReminderService.pick(list, kind: .notice, limit: 1).count == 1)
+    }
+}
