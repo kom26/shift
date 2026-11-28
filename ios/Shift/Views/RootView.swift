@@ -105,6 +105,8 @@ struct RootView: View {
     @State private var reviewCalendar: SharedCalendar?
     @State private var paydayTarget: PaydayTarget?
     @State private var dayTarget: DayTarget?
+    /// 予定一覧を開いている日の予定バーを、カレンダーでタップしたとき、一覧の上に開く予定
+    @State private var dayEditRequest: ShiftEvent?
     /// 予定一覧の高さ。開くときは半分(出しきれない日は、一覧の側で全画面に広げる)。日を移っても、そのまま
     @State private var dayDetent: PresentationDetent = .medium
     @State private var pagerCommand: PagerCommand?
@@ -289,7 +291,7 @@ struct RootView: View {
             DaySheet(date: t.date, canAdd: !sharedView.isOpen || sharedView.canCreate, onSelectPayday: { date in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { paydayTarget = PaydayTarget(date: date) }
             }, makeAddTarget: dayAddTarget, makeEditTarget: dayEditTarget, addEditor: { AnyView(dayAddEditor($0)) },
-            onStep: stepDay, detent: $dayDetent)
+            onStep: stepDay, detent: $dayDetent, editRequest: $dayEditRequest)
             .environment(displayStore)
             .id(t.date)
         }
@@ -1000,9 +1002,14 @@ struct RootView: View {
     }
 
     /// 予定バーのタップ: 最初のタップは、バーに触れていても日付セルの選択。
-    /// その日が選択済みなら、設定に合わせて予定一覧(初期設定)か、予定の編集を開く
+    /// その日が選択済みなら、設定に合わせて予定一覧(初期設定)か、予定の編集を開く。
+    /// その日の予定一覧を開いているときは、一覧の上に予定の編集を開く
     private func tapEvent(_ event: ShiftEvent, on date: String) {
-        if eventSecondTapEdits, alarmStamp == nil, stampId == nil, selectedDate == date {
+        guard alarmStamp == nil, stampId == nil, selectedDate == date else { return tapDay(date) }
+        if dayTarget?.date == date {
+            // 予定一覧を開いている日の予定を、もう一度タップしたら(3 回目のタップ)、一覧を開いたまま、その上に編集を開く
+            dayEditRequest = event
+        } else if eventSecondTapEdits {
             edit(event)
         } else {
             tapDay(date)

@@ -25,6 +25,8 @@ struct DaySheet: View {
     let onStep: (Int) -> Void
     /// シートの高さ(半分か全画面か)。日を移っても変わらないよう、開いている側で持つ
     @Binding var detent: PresentationDetent
+    /// カレンダーで、この日の予定バーをタップしたとき(一覧を開いたまま、その上に編集を開く)
+    @Binding var editRequest: ShiftEvent?
     /// 全画面に広げるかを、もう決めたか(開いたとき・日を移ったときの 1 回だけ。自分で縮めたら、そのまま)
     @State private var sizeChecked = false
     @State private var adding: DayEditTarget?
@@ -37,7 +39,8 @@ struct DaySheet: View {
          makeEditTarget: @escaping (ShiftEvent) -> DayEditTarget? = { _ in nil },
          addEditor: @escaping (DayEditTarget) -> AnyView = { _ in AnyView(EmptyView()) },
          onStep: @escaping (Int) -> Void = { _ in },
-         detent: Binding<PresentationDetent> = .constant(.medium)) {
+         detent: Binding<PresentationDetent> = .constant(.medium),
+         editRequest: Binding<ShiftEvent?> = .constant(nil)) {
         self.date = date
         self.canAdd = canAdd
         self.onSelectPayday = onSelectPayday
@@ -46,6 +49,7 @@ struct DaySheet: View {
         self.addEditor = addEditor
         self.onStep = onStep
         _detent = detent
+        _editRequest = editRequest
     }
 
     /// 1 行の高さの目安(予定は、時刻とタイトルの 2 段ぶん。記念日・開始締切は 1 段)
@@ -144,6 +148,11 @@ struct DaySheet: View {
             }
             .navigationDestination(item: $annivId) { AnniversaryDetail(id: $0, asOf: date) }
             .sheet(item: $editingAlarm) { AlarmEditSheet(entry: $0) }
+            .onChange(of: editRequest?.id) { _, _ in
+                guard let ev = editRequest else { return }
+                editRequest = nil
+                adding = makeEditTarget(ev)
+            }
             .sheet(isPresented: $addingAlarm) { AlarmEditSheet(addingOn: date) }
             .sheet(item: $adding) { addEditor($0) }
             .sheet(item: $taskEdit) { TaskEditor(original: $0.task, isNew: $0.isNew) }
