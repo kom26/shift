@@ -25,7 +25,6 @@ struct AlarmEditSheet: View {
     @State private var snooze: Int
     /// このアラームの音。nil は「設定と同じ」
     @State private var sound: AlarmSound?
-    @State private var typed = ""
     @FocusState private var typing: Bool
     @State private var errorMessage: String?
     @State private var saving = false
@@ -67,6 +66,10 @@ struct AlarmEditSheet: View {
     private var maxHour: Int { isClock ? 23 : 12 }
     private var minutes: Int { isClock ? clockMinutes : beforeMinutes }
     private var spec: AlarmPreset { AlarmPreset(kind: kind, minutes: minutes) }
+    /// いまのタブの時刻(時刻指定は時刻、予定前は何分前)
+    private var minutesBinding: Binding<Int> {
+        Binding(get: { minutes }, set: { if isClock { clockMinutes = $0 } else { beforeMinutes = $0 } })
+    }
 
     /// その日に始まる、基準に選べる予定
     private var basisEvents: [ShiftEvent] { AlarmMath.basisEvents(on: date, events: store.events) }
@@ -132,7 +135,7 @@ struct AlarmEditSheet: View {
                         .disabled(!canSave)
                 }
             }
-            .keyboardDismissBar { typing = false; typed = "" }
+            .keyboardDismissBar { typing = false }
             // 画面の真ん中に出す確認(上に出ないように、アラートにしてある)
             .alert("このアラームを削除しますか?", isPresented: $confirmDelete) {
                 Button("削除", role: .destructive) {
@@ -248,40 +251,8 @@ struct AlarmEditSheet: View {
 
     private var timeSection: some View {
         Section {
-            HStack(spacing: 6) {
-                Text(isClock ? "時刻" : "予定より")
-                Spacer(minLength: 0)
-                Button {
-                    if typing {
-                        typing = false
-                        typed = ""
-                    } else {
-                        typed = String(format: "%02d%02d", minutes / 60, minutes % 60)
-                        typing = true
-                    }
-                } label: {
-                    Text(chipText)
-                        .font(.app(17).monospacedDigit())
-                        .foregroundStyle(typing ? Theme.accent : Color.primary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(typing ? Theme.accent.opacity(0.14) : Color(.tertiarySystemFill),
-                                    in: RoundedRectangle(cornerRadius: 8))
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("タップで数字を入力")
-                if !isClock { Text("前").foregroundStyle(.secondary) }
-            }
-            .background(alignment: .leading) {
-                TextField("", text: typedBinding)
-                    .keyboardType(.numberPad)
-                    .focused($typing)
-                    .frame(width: 1, height: 1)
-                    .opacity(0.02)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            wheel
+            TimeWheelField(label: isClock ? "時刻" : "予定より", minutes: minutesBinding, isDuration: !isClock,
+                           maxHour: maxHour, typing: $typing)
             LabeledContent("鳴る時刻") {
                 Text(fireText)
                     .font(.app(15, weight: .bold).monospacedDigit())
@@ -299,18 +270,6 @@ struct AlarmEditSheet: View {
         }
     }
 
-    /// チップの表示。数字キーボードで打っている途中なら、打った数字を時刻の形で見せる
-    private var chipText: String {
-        let h = minutes / 60, m = minutes % 60
-        let partial = typing && !typed.isEmpty && typed.count < 4
-        if isClock {
-            guard partial else { return String(format: "%02d:%02d", h, m) }
-            return typed.count <= 2 ? typed : String(typed.prefix(2)) + ":" + String(typed.dropFirst(2))
-        }
-        guard partial else { return String(format: "%d時間%02d分", h, m) }
-        return typed.count <= 2 ? typed + "時間" : String(typed.prefix(2)) + "時間" + String(typed.dropFirst(2)) + "分"
-    }
-
     private var fireTextIsError: Bool {
         guard let d = fireDate else { return true }
         return d <= Date() || (!isClock && beforeMinutes == 0)
@@ -324,65 +283,6 @@ struct AlarmEditSheet: View {
         return d <= Date() ? s + "(過ぎています)" : s
     }
 
-    /// 出したままのドラムロール。「時刻」は時:分、「予定前」は何時間何分前。分は 1 分ずつ
-    private var wheel: some View {
-        let hourBinding = Binding<Int>(get: { minutes / 60 }, set: { setTime(h: $0, m: minutes % 60) })
-        let minuteBinding = Binding<Int>(get: { minutes % 60 }, set: { setTime(h: minutes / 60, m: $0) })
-        return HStack(spacing: 0) {
-            Picker("時", selection: hourBinding) {
-                ForEach(0...maxHour, id: \.self) { Text(isClock ? String(format: "%02d", $0) : "\($0)").tag($0) }
-            }
-            .pickerStyle(.wheel)
-            .labelsHidden()
-            if isClock {
-                Text(":").font(.app(22, weight: .bold))
-            } else {
-                Text("時間").font(.app(14)).foregroundStyle(.secondary)
-            }
-            Picker("分", selection: minuteBinding) {
-                ForEach(0..<60, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
-            }
-            .pickerStyle(.wheel)
-            .labelsHidden()
-            if !isClock { Text("分前").font(.app(14)).foregroundStyle(.secondary) }
-        }
-        .frame(height: 150)
-        .compositingGroup()
-        .clipped()
-    }
-
-    private func setTime(h: Int, m: Int) {
-        let v = min(max(h, 0), maxHour) * 60 + min(max(m, 0), 59)
-        if isClock { clockMinutes = v } else { beforeMinutes = v }
-        if typing { typed = String(format: "%02d%02d", v / 60, v % 60) }
-    }
-
-    /// 予定の編集と同じ打ち方: 4 桁そろうと決まる。4 桁のあとの打鍵は、次の 4 桁の打ち始め
-    private var typedBinding: Binding<String> {
-        Binding(
-            get: { typed },
-            set: { input in
-                var digits = String(input.filter { $0.isASCII && $0.isNumber })
-                if digits.count > 4 { digits = String(digits.dropFirst(4).prefix(4)) }
-                if digits.isEmpty {
-                    setTime(h: 0, m: 0)
-                    typed = ""
-                } else if digits.count == 4 {
-                    let v = Int(digits) ?? 0
-                    let h = v / 100, m = v % 100
-                    if h <= maxHour, m <= 59 {
-                        setTime(h: h, m: m)
-                        typed = digits
-                    } else {
-                        UINotificationFeedbackGenerator().notificationOccurred(.error)
-                        typed = String(format: "%02d%02d", minutes / 60, minutes % 60)
-                    }
-                } else {
-                    typed = digits
-                }
-            })
-    }
-
     /// タブの切り替え。直すときは、いま鳴る時刻を、もう一方のタブへ引き継ぐ(新しくかけるときは、それぞれの初期値のまま)
     private var kindBinding: Binding<AlarmPreset.Kind> {
         Binding(
@@ -390,7 +290,6 @@ struct AlarmEditSheet: View {
             set: { new in
                 guard new != kind else { return }
                 typing = false
-                typed = ""
                 if case .edit = mode {
                     if new == .clock, let d = fireDate {
                         let c = Calendar.current.dateComponents([.hour, .minute], from: d)
