@@ -119,8 +119,9 @@ final class AlarmService {
     /// テストで入れたアラームの id と、鳴る時刻。記録には入れないので、片づけで消さないよう覚えておく
     private var testAlarms: [String: Date] = [:]
 
-    /// 片づけで残すアラームか。記録にあるもの、または鳴ってから 5 分以内のテストのアラーム
-    static func keepsScheduled(id: String, entryIds: Set<String>, testAlarms: [String: Date], now: Date) -> Bool {
+    /// 片づけで残すアラームか。記録にあるもの、または鳴ってから 5 分以内のテストのアラーム。
+    /// 計算だけで、クラスの中の値に触らないので、どこからでも呼べるようにする(テストからも)
+    nonisolated static func keepsScheduled(id: String, entryIds: Set<String>, testAlarms: [String: Date], now: Date) -> Bool {
         if entryIds.contains(id) { return true }
         guard let fire = testAlarms[id] else { return false }
         return now < fire.addingTimeInterval(300)
