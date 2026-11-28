@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// アラームの音の一覧。行をタップで選んで、その音を最後まで試聴する(流れている行をもう一度タップで止める)。
-/// 上に試聴の音量、下に「テストで鳴らす」。設定の画面と、アラームごとの画面で使う
+/// いちばん上に「テストで鳴らす」、その下に試聴の音量。設定の画面と、アラームごとの画面で使う
 struct AlarmSoundPicker: View {
     @Binding var selection: AlarmSound?
     /// true なら、いちばん上に「設定と同じ」(selection の nil)を出す(アラームごとの画面)
@@ -10,12 +10,36 @@ struct AlarmSoundPicker: View {
     @AppStorage(AlarmSound.previewVolumeKey) private var volume = 0.3
     @State private var preview = AlarmSoundPreview()
     @State private var testMessage: String?
+    /// テストのアラームが鳴るまでの残り秒数(数えているあいだは、もう一度押せない)。nil は数えていない
+    @State private var testCountdown: Int?
+    @State private var countdownTask: Task<Void, Never>?
 
     /// いま選んでいる音で、実際に鳴る音
     private var resolved: AlarmSound { AlarmSound.resolve(selection) }
 
     var body: some View {
         Form {
+            if AlarmService.isSupported {
+                Section {
+                    Button {
+                        preview.stop()
+                        Task { await test() }
+                    } label: {
+                        HStack {
+                            Label("テストで鳴らす", systemImage: "alarm")
+                            Spacer(minLength: 0)
+                            if let n = testCountdown {
+                                Text("あと\(n)秒")
+                                    .font(.app(15, weight: .bold).monospacedDigit())
+                                    .foregroundStyle(Theme.alarm)
+                            }
+                        }
+                    }
+                    .disabled(testCountdown != nil)
+                } footer: {
+                    Text(testMessage ?? "選んでいる音で、10秒後に本物のアラームを1回だけ鳴らします。")
+                }
+            }
             Section {
                 HStack(spacing: 10) {
                     Image(systemName: "speaker.fill").foregroundStyle(.secondary)
@@ -40,20 +64,13 @@ struct AlarmSoundPicker: View {
                         .font(.app(12, weight: .bold))
                 }
             }
-            if AlarmService.isSupported {
-                Section {
-                    Button("テストで鳴らす") {
-                        preview.stop()
-                        Task { await test() }
-                    }
-                } footer: {
-                    if let testMessage { Text(testMessage) }
-                }
-            }
         }
         .navigationTitle("アラーム音")
         .navigationBarTitleDisplayMode(.inline)
-        .onDisappear { preview.stop() }
+        .onDisappear {
+            preview.stop()
+            countdownTask?.cancel()
+        }
     }
 
     private func row(_ sound: AlarmSound?, title: String) -> some View {
@@ -93,13 +110,33 @@ struct AlarmSoundPicker: View {
     }
 
     private func test() async {
-        switch await AlarmService.shared.playTest(sound: resolved) {
+        // セットが終わるまでのあいだも、もう一度押せないようにする(2 回セットしないように)
+        testCountdown = Int(AlarmService.testDelay)
+        let outcome = await AlarmService.shared.playTest(sound: resolved)
+        if outcome != .set { testCountdown = nil }
+        switch outcome {
         case .set:
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            testMessage = "10秒後に鳴ります。画面を消して待つと、本番と同じように鳴ります"
+            testMessage = "画面を消して待つと、本番と同じように鳴ります"
+            startCountdown()
         case .denied: testMessage = "アラームの許可が必要です。設定アプリで、許可してください"
         case .unsupported: testMessage = "アラームは iOS 26 以降で使えます"
         default: testMessage = "テストのアラームをセットできませんでした"
+        }
+    }
+
+    /// 鳴るまでの 10 秒を数える。数え終わったら、案内を最初の文に戻して、また押せるようにする
+    private func startCountdown() {
+        countdownTask?.cancel()
+        testCountdown = Int(AlarmService.testDelay)
+        countdownTask = Task { @MainActor in
+            while let n = testCountdown, n > 0 {
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+                testCountdown = n - 1
+            }
+            testCountdown = nil
+            testMessage = nil
         }
     }
 }
