@@ -348,9 +348,9 @@ struct WorkplaceEditor: View {
     }
 
     private var breakScopeMessage: String {
-        var s = "休憩を手で直していない予定だけ、新しいルールで休憩と給与を計算し直します。"
+        var s = "休憩を手動で修正していない予定だけ新しいルールが適用されます。"
         let manual = breakPlan(.all).manual
-        if manual > 0 { s += "休憩を手で直した予定(\(manual)件)は、そのままです。" }
+        if manual > 0 { s += "休憩を手動修正した予定(\(manual)件)は変更されません。" }
         return s
     }
 
