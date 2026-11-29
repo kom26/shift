@@ -387,6 +387,9 @@ final class SharedViewState {
         return calendars.calendars.first { $0.id == cid }
     }
 
+    /// その予定がある共有カレンダー(日の一覧のアイコン用。重ねた予定にも使う)
+    func calendar(of id: String) -> SharedCalendar? { calendarOf(id) }
+
     func isEditable(_ id: String) -> Bool { event(id)?.isCalendarOwned == true && canWrite(in: calendarOf(id)) }
 
     /// ドラッグで動かせるか。共有カレンダーの中で作った予定と、共有に出した自分の予定(ほかの人の予定は動かせない)
