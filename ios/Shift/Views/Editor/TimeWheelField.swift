@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// 時刻(または「何時間何分前」)のチップと、出したままのドラムロール。チップをタップすると数字キーボードで打てる
-/// (予定の編集と同じ打ち方: 4 桁そろうと決まり、4 桁のあとの打鍵は次の打ち始め)。分は 1 分ずつ
+/// 時刻(または「何時間何分前」)のチップ。チップをタップすると、予定の編集と同じく、ドラムロールが開いて数字キーボードでも打てる
+/// (4 桁そろうと決まり、4 桁のあとの打鍵は次の打ち始め)。もう一度タップするか、キーボードを閉じると、ドラムロールも閉じる。
+/// 分は 1 分ずつ。時と分のドラムロールは、端でつながってくり返す(23 の次が 0、59 の次が 0)
 struct TimeWheelField: View {
     let label: String
     @Binding var minutes: Int
@@ -10,6 +11,7 @@ struct TimeWheelField: View {
     var maxHour = 23
     @FocusState.Binding var typing: Bool
     @State private var typed = ""
+    @State private var open = false
 
     var body: some View {
         Group {
@@ -17,19 +19,21 @@ struct TimeWheelField: View {
                 Text(label)
                 Spacer(minLength: 0)
                 Button {
-                    if typing {
+                    if open {
+                        open = false
                         typing = false
                     } else {
                         typed = String(format: "%02d%02d", minutes / 60, minutes % 60)
+                        open = true
                         typing = true
                     }
                 } label: {
                     Text(chipText)
                         .font(.app(17).monospacedDigit())
-                        .foregroundStyle(typing ? Theme.accent : Color.primary)
+                        .foregroundStyle(open ? Theme.accent : Color.primary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(typing ? Theme.accent.opacity(0.14) : Color(.tertiarySystemFill),
+                        .background(open ? Theme.accent.opacity(0.14) : Color(.tertiarySystemFill),
                                     in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.borderless)
@@ -45,10 +49,13 @@ struct TimeWheelField: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            wheel
+            if open { wheel }
         }
         .onChange(of: typing) { _, on in
-            if !on { typed = "" }
+            if !on {
+                typed = ""
+                open = false
+            }
         }
     }
 
@@ -68,21 +75,17 @@ struct TimeWheelField: View {
         let hourBinding = Binding<Int>(get: { minutes / 60 }, set: { setTime(h: $0, m: minutes % 60) })
         let minuteBinding = Binding<Int>(get: { minutes % 60 }, set: { setTime(h: minutes / 60, m: $0) })
         return HStack(spacing: 0) {
-            Picker("時", selection: hourBinding) {
-                ForEach(0...maxHour, id: \.self) { Text(isDuration ? "\($0)" : String(format: "%02d", $0)).tag($0) }
+            LoopingWheel(title: "時", values: Array(0...maxHour), selection: hourBinding) {
+                Text(isDuration ? "\($0)" : String(format: "%02d", $0))
             }
-            .pickerStyle(.wheel)
-            .labelsHidden()
             if isDuration {
                 Text("時間").font(.app(14)).foregroundStyle(.secondary)
             } else {
                 Text(":").font(.app(22, weight: .bold))
             }
-            Picker("分", selection: minuteBinding) {
-                ForEach(0..<60, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
+            LoopingWheel(title: "分", values: Array(0..<60), selection: minuteBinding) {
+                Text(String(format: "%02d", $0))
             }
-            .pickerStyle(.wheel)
-            .labelsHidden()
             if isDuration { Text("分前").font(.app(14)).foregroundStyle(.secondary) }
         }
         .frame(height: 150)

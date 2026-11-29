@@ -431,14 +431,10 @@ struct TaskEditor: View {
             .pickerStyle(.wheel)
             .labelsHidden()
             Text(":").font(.app(20).monospacedDigit())
-            Picker("分", selection: minuteBinding) {
-                ForEach(minuteItems, id: \.self) { m in
-                    Text(String(format: "%02d", m)).frame(maxWidth: .infinity, alignment: .leading)
-                        .tag(m)
-                }
+            // 分は 55 の次が 0 につながってくり返す(時はくり返さない)
+            LoopingWheel(title: "分", values: minuteItems, selection: minuteBinding) { m in
+                Text(String(format: "%02d", m)).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .pickerStyle(.wheel)
-            .labelsHidden()
         }
         .frame(height: 140)
         .clipped()

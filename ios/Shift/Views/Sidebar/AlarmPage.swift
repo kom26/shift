@@ -158,19 +158,12 @@ struct AlarmPage: View {
         let minuteBinding = Binding<Int>(get: { minute }, set: { setTime(h: hour, m: $0) })
         return ZStack {
             HStack(spacing: 0) {
-                Picker("時", selection: hourBinding) {
-                    ForEach(0...maxHour, id: \.self) { Text("\($0)").tag($0) }
-                }
-                .pickerStyle(.wheel)
-                .labelsHidden()
+                // 時と分は、端でつながってくり返す
+                LoopingWheel(title: "時", values: Array(0...maxHour), selection: hourBinding) { Text("\($0)") }
                 if kind == .beforeShift { Text("時間").font(.app(12)).foregroundStyle(.secondary) } else {
                     Text(":").font(.app(20, weight: .bold))
                 }
-                Picker("分", selection: minuteBinding) {
-                    ForEach(minuteItems, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
-                }
-                .pickerStyle(.wheel)
-                .labelsHidden()
+                LoopingWheel(title: "分", values: minuteItems, selection: minuteBinding) { Text(String(format: "%02d", $0)) }
                 if kind == .beforeShift { Text("分前").font(.app(12)).foregroundStyle(.secondary) }
             }
             TextField("", text: typedBinding)
