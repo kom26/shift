@@ -33,10 +33,11 @@ struct WorkplaceEditor: View {
     @State private var pickingRate: RateEditTarget?
     /// 改定の画面で追加したら、閉じたあとに保存を続ける
     @State private var continueSave = false
-    /// 休憩ルールを変えて保存したときの「すでにある予定にも使いますか?」
+    /// 休憩の画面から戻ったときの「すでにある予定にも使いますか?」
     @State private var askBreakScope = false
-    /// 休憩の確認のあとに、予定のタイトルも変えるか
-    @State private var pendingApplyToEvents = false
+    /// 保存してある休憩ルール。すでにある職場の休憩は、休憩の画面から戻ったときに保存する(右上の「保存」を待たない)
+    @State private var savedBreakRules: [BreakRule]
+    @State private var savedBreakFromNight: Bool
     @FocusState private var focus: String?
 
     private let today = Rules.today()
@@ -55,6 +56,8 @@ struct WorkplaceEditor: View {
         _holidayBonus = State(initialValue: Self.text(r.holidayBonus))
         _rules = State(initialValue: (workplace?.breakRules ?? []).map { BreakRuleDraft(rule: $0) })
         _breakFromNight = State(initialValue: workplace?.breakFromNight ?? true)
+        _savedBreakRules = State(initialValue: workplace?.breakRules ?? [])
+        _savedBreakFromNight = State(initialValue: workplace?.breakFromNight ?? true)
         _closingDay = State(initialValue: workplace?.closingDay ?? 0)
         _paydayOn = State(initialValue: workplace?.paydayDay != nil)
         _paydayDay = State(initialValue: workplace?.paydayDay ?? 25)
@@ -209,6 +212,7 @@ struct WorkplaceEditor: View {
                     if !isDaily {
                         NavigationLink {
                             BreakPage(rules: $rules, breakFromNight: $breakFromNight)
+                                .onDisappear { breakPageClosed() }
                         } label: {
                             LabeledContent("休憩", value: WorkplaceSummary.breaks(BreakRuleDraft.clean(rules)))
                         }
@@ -271,21 +275,28 @@ struct WorkplaceEditor: View {
                 "タイトルが『\(workplace?.name ?? "")』の予定 \(affectedCount) 件にも変更を反映しますか?",
                 isPresented: $confirmApply, titleVisibility: .visible
             ) {
-                Button("反映する") { askBreakThenCommit(applyToEvents: true, afterDialog: true) }
-                Button("この職場だけ変更") { askBreakThenCommit(applyToEvents: false, afterDialog: true) }
+                Button("反映する") { commit(applyToEvents: true) }
+                Button("この職場だけ変更") { commit(applyToEvents: false) }
                 Button("キャンセル", role: .cancel) {}
             }
             .confirmationDialog("すでにある予定にも、新しい休憩ルールを使いますか?",
                                 isPresented: $askBreakScope, titleVisibility: .visible) {
                 let fromToday = breakPlan(.from(today)).changed
                 if fromToday > 0 {
-                    Button("今日以降の予定(\(fromToday)件)") { commit(applyToEvents: pendingApplyToEvents, breakScope: .from(today)) }
+                    Button("今日以降の予定(\(fromToday)件)") { saveBreak(scope: .from(today)) }
                 }
-                Button("すべての予定(\(breakPlan(.all).changed)件)") { commit(applyToEvents: pendingApplyToEvents, breakScope: .all) }
-                Button("これから作る予定だけ") { commit(applyToEvents: pendingApplyToEvents, breakScope: .none) }
-                Button("キャンセル", role: .cancel) {}
+                Button("すべての予定(\(breakPlan(.all).changed)件)") { saveBreak(scope: .all) }
+                Button("これから作る予定だけ") { saveBreak(scope: .none) }
+                Button("キャンセル", role: .cancel) { revertBreak() }
             } message: {
                 Text(breakScopeMessage)
+            }
+            .onChange(of: askBreakScope) { _, on in
+                // 確認の外をタップして閉じたときも、キャンセルと同じく元に戻す(ボタンの動きが先に済んでから見る)
+                guard !on else { return }
+                DispatchQueue.main.async {
+                    if !askBreakScope && breakRulesEdited { revertBreak() }
+                }
             }
         }
         .presentationDetents([.large])
@@ -318,7 +329,7 @@ struct WorkplaceEditor: View {
         if workplace != nil, changed, affectedCount >= 1 {
             confirmApply = true
         } else {
-            askBreakThenCommit(applyToEvents: false, afterDialog: false)
+            commit(applyToEvents: false)
         }
     }
 
@@ -327,7 +338,7 @@ struct WorkplaceEditor: View {
         if workplace != nil, changed, affectedCount >= 1 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { confirmApply = true }
         } else {
-            askBreakThenCommit(applyToEvents: false, afterDialog: true)
+            commit(applyToEvents: false)
         }
     }
 
@@ -335,16 +346,13 @@ struct WorkplaceEditor: View {
 
     private var newBreakRules: [BreakRule] { BreakRuleDraft.clean(rules) }
 
-    /// 休憩ルールを変えたか(日給の職場は休憩を使わないので聞かない)
-    private var breakRulesEdited: Bool {
-        guard let workplace, !isDaily, !workplace.isDaily else { return false }
-        return !BreakRecalc.sameRules(newBreakRules, workplace.breakRules)
-    }
+    /// 保存してある休憩ルールから変えたか
+    private var breakRulesEdited: Bool { !BreakRecalc.sameRules(newBreakRules, savedBreakRules) }
 
     private func breakPlan(_ scope: BreakRecalc.Scope) -> BreakRecalc.Plan {
         guard let workplace else { return BreakRecalc.Plan() }
         return BreakRecalc.plan(events: store.events, workplaceId: workplace.id,
-                                old: workplace.breakRules, new: newBreakRules, scope: scope)
+                                old: savedBreakRules, new: newBreakRules, scope: scope)
     }
 
     private var breakScopeMessage: String {
@@ -354,19 +362,34 @@ struct WorkplaceEditor: View {
         return s
     }
 
-    /// 休憩ルールを変えていて、変わる予定があれば、どの予定に使うか聞いてから保存する
-    private func askBreakThenCommit(applyToEvents: Bool, afterDialog: Bool) {
-        guard breakRulesEdited, breakPlan(.all).changed > 0 else {
-            commit(applyToEvents: applyToEvents, breakScope: .none)
-            return
-        }
-        pendingApplyToEvents = applyToEvents
-        if afterDialog {
-            // 確認が閉じきる前に次の確認を出すと出ないことがあるので、少し待つ
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { askBreakScope = true }
-        } else {
+    /// 休憩の画面から戻ったとき。すでにある職場なら、休憩をその場で保存する。
+    /// ルールを変えていて、休憩が変わる予定があれば、どの予定に使うか聞いてから保存する(新しい職場は、右上の「保存」で保存)
+    private func breakPageClosed() {
+        guard workplace != nil, !isDaily else { return }
+        if breakRulesEdited, breakPlan(.all).changed > 0 {
             askBreakScope = true
+        } else if breakRulesEdited || breakFromNight != savedBreakFromNight {
+            saveBreak(scope: .none)
         }
+    }
+
+    /// 休憩ルールを職場に保存し、選んだ範囲の予定を計算し直す
+    private func saveBreak(scope: BreakRecalc.Scope) {
+        guard let workplace, var w = store.workplaces.first(where: { $0.id == workplace.id }) else { return }
+        // 前のルールで見分けるので、職場を書き換える前に計算しておく
+        let plan = breakPlan(scope)
+        w.breakRules = newBreakRules
+        w.breakFromNight = breakFromNight
+        store.updateWorkplaceDetails(w)
+        store.applyBreakRecalc(plan)
+        savedBreakRules = newBreakRules
+        savedBreakFromNight = breakFromNight
+    }
+
+    /// 「キャンセル」: 休憩ルールを、保存してあるものに戻す
+    private func revertBreak() {
+        rules = savedBreakRules.map { BreakRuleDraft(rule: $0) }
+        breakFromNight = savedBreakFromNight
     }
 
     private func built(id: String) -> Workplace {
@@ -382,13 +405,10 @@ struct WorkplaceEditor: View {
         return w
     }
 
-    private func commit(applyToEvents: Bool, breakScope: BreakRecalc.Scope = .none) {
+    private func commit(applyToEvents: Bool) {
         if let workplace {
-            // 前のルールで見分けるので、職場を書き換える前に計算しておく
-            let plan = breakRulesEdited ? breakPlan(breakScope) : BreakRecalc.Plan()
             store.updateWorkplace(id: workplace.id, name: trimmed, color: color, applyToEvents: applyToEvents)
             store.updateWorkplaceDetails(built(id: workplace.id))
-            store.applyBreakRecalc(plan)
         } else {
             store.addWorkplace(built(id: UUID().uuidString))
         }
