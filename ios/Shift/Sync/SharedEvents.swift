@@ -351,10 +351,16 @@ final class SharedViewState {
     /// 重ねている予定が、どの共有カレンダーのものか
     @ObservationIgnored private var overlayCalendarOf: [String: String] = [:]
     /// 重ねている共有カレンダーごとの、参加者(uid から引ける)
-    @ObservationIgnored private var overlayMembers: [String: [String: CalendarMember]] = [:]
+    private var overlayMembers: [String: [String: CalendarMember]] = [:]
+    /// 重ねている共有カレンダーごとの、重ねない項目(共有予定は `SharedEvent.calendarKey`、参加者の予定は uid)。
+    /// 外した項目だけを覚えるので、あとから入った参加者の予定は、はじめから重なる
+    private(set) var overlayHidden: [String: Set<String>]
+    /// 重ねている共有カレンダーごとの、項目ごとの予定の数(絞り込みの画面に出す)
+    private(set) var overlayCounts: [String: [String: Int]] = [:]
 
     private static let overridesKey = "shared-color-overrides"
     private static let overlayKey = "shared-overlay-ids"
+    static let overlayHiddenKey = "shared-overlay-hidden"
     private static let timeModesKey = "shared-bar-time-modes"
 
     init(events: SharedEventsBacking, calendars: CalendarService, defaults: UserDefaults = .standard) {
@@ -362,6 +368,7 @@ final class SharedViewState {
         self.calendars = calendars
         self.defaults = defaults
         overlayIds = Set(defaults.stringArray(forKey: Self.overlayKey) ?? [])
+        overlayHidden = Self.loadOverlayHidden(defaults: defaults)
     }
 
     /// 重ねた予定を入れる、自分の予定の入れ物
@@ -759,11 +766,55 @@ final class SharedViewState {
         calendars.calendars.contains { $0.status == .active && overlayIds.contains($0.id) }
     }
 
-    /// 共有カレンダーを重ねる・外す
+    /// 共有カレンダーを重ねる・外す。重ねるときも外すときも、項目はすべて重ねる状態に戻す
     func setOverlay(_ ids: [String], on: Bool) {
         if on { overlayIds.formUnion(ids) } else { overlayIds.subtract(ids) }
         defaults.set(overlayIds.sorted(), forKey: Self.overlayKey)
+        for id in ids { overlayHidden[id] = nil }
+        saveOverlayHidden()
         syncOverlay()
+    }
+
+    /// 重ねている共有カレンダーの、項目ごとの重ねる・重ねない
+    /// (項目は、共有予定なら `SharedEvent.calendarKey`、参加者の予定なら uid)
+    func isOverlayItemShown(_ key: String, in calendarId: String) -> Bool {
+        !(overlayHidden[calendarId]?.contains(key) ?? false)
+    }
+
+    /// 項目を重ねる・重ねないを切り替える。すべての項目を外したら、そのカレンダーごと重ねるのをやめる
+    func setOverlayItem(_ key: String, in calendarId: String, shown: Bool, allKeys: [String]) {
+        var hidden = overlayHidden[calendarId] ?? []
+        if shown { hidden.remove(key) } else { hidden.insert(key) }
+        if !allKeys.isEmpty, Set(allKeys).isSubset(of: hidden) {
+            setOverlay([calendarId], on: false)
+            return
+        }
+        overlayHidden[calendarId] = hidden.isEmpty ? nil : hidden
+        saveOverlayHidden()
+        rebuildOverlay()
+    }
+
+    /// 重ねている共有カレンダーの参加者(自分と、参加していない人は除く)。持ち主が先
+    func overlayMemberList(_ calendarId: String) -> [CalendarMember] {
+        let me = calendars.myUid
+        return (overlayMembers[calendarId]?.values.map { $0 } ?? [])
+            .filter { $0.id != me && $0.status == .active }
+            .sorted { ($0.isOwner ? 0 : 1, $0.displayName) < ($1.isOwner ? 0 : 1, $1.displayName) }
+    }
+
+    private static func loadOverlayHidden(defaults: UserDefaults) -> [String: Set<String>] {
+        guard let data = defaults.data(forKey: overlayHiddenKey),
+              let map = try? JSONDecoder().decode([String: [String]].self, from: data) else { return [:] }
+        return map.mapValues(Set.init)
+    }
+
+    private func saveOverlayHidden() {
+        let map = overlayHidden.mapValues { $0.sorted() }
+        if map.isEmpty {
+            defaults.removeObject(forKey: Self.overlayHiddenKey)
+        } else if let data = try? JSONEncoder().encode(map) {
+            defaults.set(data, forKey: Self.overlayHiddenKey)
+        }
     }
 
     /// 参加している共有カレンダーの一覧が変わったとき、重ねる対象と購読をそろえる
@@ -811,6 +862,7 @@ final class SharedViewState {
         var items: [String: SharedEvent] = [:]
         var owners: [String: String] = [:]
         var shown: [ShiftEvent] = []
+        var counts: [String: [String: Int]] = [:]
         let saved = Self.loadOverrides(defaults: defaults)
         let savedTime = Self.loadTimeModes(defaults: defaults)
         for cid in overlayListeners.keys.sorted() {
@@ -821,6 +873,9 @@ final class SharedViewState {
                 // 日付のない予定(未配置)は、重ねない
                 if !e.placed { continue }
                 if !e.isCalendarOwned, let me, e.ownerUid == me { continue }
+                let key = e.isCalendarOwned ? SharedEvent.calendarKey : e.ownerUid
+                counts[cid, default: [:]][key, default: 0] += 1
+                if overlayHidden[cid]?.contains(key) == true { continue }
                 guard seen.insert(e.id).inserted else { continue }
                 items[e.id] = e
                 owners[e.id] = cid
@@ -830,6 +885,7 @@ final class SharedViewState {
         }
         overlayItems = items
         overlayCalendarOf = owners
+        overlayCounts = counts
         mainStore?.setOverlay(shown)
     }
 

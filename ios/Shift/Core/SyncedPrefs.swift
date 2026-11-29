@@ -12,7 +12,7 @@ enum SyncedPrefs {
         "monthBarThickness", "monthBarOverflowScroll",
         "widget-prefs-small", "widget-prefs-medium",
         "profile-name", "profile-avatar",
-        "shared-color-overrides", "shared-overlay-ids", "shared-bar-time-modes",
+        "shared-color-overrides", "shared-overlay-ids", "shared-overlay-hidden", "shared-bar-time-modes",
         "tutorialDone",
     ]
 

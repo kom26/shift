@@ -619,6 +619,42 @@ struct OverlayTests {
         view.setOverlay([made.calendar.id], on: false)
         #expect(store.overlayEvents.isEmpty)
     }
+
+    @Test func overlayCanHideCalendarEventsOrMembers() async throws {
+        let service = CalendarService(backing: FakeCalendars())
+        await service.start(uid: "me")
+        let made = try #require(await service.create(NewCalendar(name: "家族", displayName: "わたし", kind: .mutual,
+                                                                  requireApproval: false, sharedKeys: [])))
+        let cid = made.calendar.id
+        let backing = ListeningEvents()
+        let calendarOwned = SharedEvent.newInCalendar(uid: "you", date: "2026-11-10")
+        backing.docs[cid] = [plain("you_b", owner: "you"), plain("him_c", owner: "him"), calendarOwned]
+        let name = UUID().uuidString
+        let view = SharedViewState(events: backing, calendars: service, defaults: UserDefaults(suiteName: name)!)
+        let store = makeStore()
+        view.attach(store: store)
+        view.setOverlay([cid], on: true)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(view.overlayCounts[cid] == [SharedEvent.calendarKey: 1, "you": 1, "him": 1])
+        let keys = [SharedEvent.calendarKey, "you", "him"]
+
+        // 共有予定と「you」さんの予定だけ重ねる
+        view.setOverlayItem("him", in: cid, shown: false, allKeys: keys)
+        #expect(Set(store.overlayEvents.map(\.id)) == ["you_b", calendarOwned.id])
+        #expect(!view.isOverlayItemShown("him", in: cid))
+        // 覚えている
+        let again = SharedViewState(events: backing, calendars: service, defaults: UserDefaults(suiteName: name)!)
+        #expect(!again.isOverlayItemShown("him", in: cid))
+
+        // すべて外すと、カレンダーごと重ねるのをやめる
+        view.setOverlayItem(SharedEvent.calendarKey, in: cid, shown: false, allKeys: keys)
+        view.setOverlayItem("you", in: cid, shown: false, allKeys: keys)
+        #expect(!view.isOverlaid(cid))
+        #expect(store.overlayEvents.isEmpty)
+        // もう一度重ねると、すべて重なる
+        view.setOverlay([cid], on: true)
+        #expect(view.isOverlayItemShown("him", in: cid))
+    }
 }
 
 @MainActor

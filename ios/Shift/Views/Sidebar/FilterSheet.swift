@@ -75,9 +75,13 @@ struct FilterSheet: View {
                         }
                         ForEach(sharedCals) { c in
                             calendarRow(c)
+                            // 重ねている共有カレンダーは、下に「共有予定」と参加者を出して、項目ごとに選べる
+                            if sharedView.isOverlaid(c.id) {
+                                overlayItemRows(c)
+                            }
                         }
                     } footer: {
-                        Text("チェックした共有カレンダーの予定を、自分のカレンダーに重ねて表示します。")
+                        Text("チェックした共有カレンダーの予定を、自分のカレンダーに重ねて表示します。共有予定や参加者ごとに選べます。")
                     }
                 }
             }
@@ -112,15 +116,63 @@ struct FilterSheet: View {
         .foregroundStyle(.primary)
     }
 
+    /// 共有カレンダーの「共有予定」と参加者のキー(重ねる・重ねないの項目)
+    private func overlayKeys(_ c: SharedCalendar) -> [String] {
+        [SharedEvent.calendarKey] + sharedView.overlayMemberList(c.id).map(\.id)
+    }
+
+    private func calendarMark(_ c: SharedCalendar) -> Mark {
+        guard sharedView.isOverlaid(c.id) else { return .off }
+        return overlayKeys(c).allSatisfy { sharedView.isOverlayItemShown($0, in: c.id) } ? .on : .partial
+    }
+
     private func calendarRow(_ c: SharedCalendar) -> some View {
-        Button { sharedView.setOverlay([c.id], on: !sharedView.isOverlaid(c.id)) } label: {
+        Button {
+            // 一部だけ重ねているときは、すべて重ねる。それ以外は、重ねる・外すを切り替える
+            let mark = calendarMark(c)
+            withAnimation(.snappy) { sharedView.setOverlay([c.id], on: mark != .on) }
+        } label: {
             HStack(spacing: 12) {
-                box(sharedView.isOverlaid(c.id) ? .on : .off)
+                box(calendarMark(c))
                 CalendarIconView(icon: c.icon.isEmpty ? CalendarIcon.defaultName : c.icon, size: 20)
                 Text(c.name)
                 Spacer()
             }
             .padding(.leading, 20)
+            .contentShape(Rectangle())
+        }
+        .foregroundStyle(.primary)
+    }
+
+    @ViewBuilder
+    private func overlayItemRows(_ c: SharedCalendar) -> some View {
+        let counts = sharedView.overlayCounts[c.id] ?? [:]
+        let keys = overlayKeys(c)
+        overlayItemRow(key: SharedEvent.calendarKey, in: c, keys: keys, count: counts[SharedEvent.calendarKey] ?? 0) {
+            CalendarIconView(icon: c.icon.isEmpty ? CalendarIcon.defaultName : c.icon, size: 18)
+            Text("共有予定")
+        }
+        ForEach(sharedView.overlayMemberList(c.id)) { m in
+            overlayItemRow(key: m.id, in: c, keys: keys, count: counts[m.id] ?? 0) {
+                UserAvatar(uid: m.id, name: m.displayName, avatar: m.avatar, size: 20)
+                Text(m.displayName.isEmpty ? "名前なし" : m.displayName)
+            }
+        }
+    }
+
+    private func overlayItemRow<Label: View>(key: String, in c: SharedCalendar, keys: [String], count: Int,
+                                              @ViewBuilder label: () -> Label) -> some View {
+        let shown = sharedView.isOverlayItemShown(key, in: c.id)
+        return Button {
+            withAnimation(.snappy) { sharedView.setOverlayItem(key, in: c.id, shown: !shown, allKeys: keys) }
+        } label: {
+            HStack(spacing: 12) {
+                box(shown ? .on : .off)
+                label()
+                Text("\(count)件").foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.leading, 44)
             .contentShape(Rectangle())
         }
         .foregroundStyle(.primary)
