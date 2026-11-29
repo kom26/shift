@@ -598,6 +598,18 @@ final class Store {
         persistWorkplaces()
     }
 
+    /// 休憩ルールを変えたときの計算し直し(BreakRecalc.plan)を、予定に書き込む
+    func applyBreakRecalc(_ plan: BreakRecalc.Plan) {
+        guard !plan.updates.isEmpty else { return }
+        for i in events.indices {
+            guard let h = plan.updates[events[i].id] else { continue }
+            var e = events[i]
+            e.workHours = h
+            events[i] = stamped(e)
+        }
+        persist()
+    }
+
     /// 職場を消す。付いていた予定は消さず、職場のない「指定なし」の通常予定になる(個別カラーでない予定はグレーになる)
     func deleteWorkplace(id: String) {
         guard let removed = workplaces.first(where: { $0.id == id }) else { return }
