@@ -13,7 +13,7 @@ iPhone 版と同じアカウント・同じ共有カレンダーを、そのま�
 | 項目 | 決定 |
 |---|---|
 | 置き場所 | `shift-palette.web.app`(Firebase Hosting。`hosting/public`)。`/join/…` の招待リンクも PWA で開く |
-| 古い Web 版 | `kom26.github.io/shift` は新しい URL への案内ページにする。古い予定(localStorage)は案内ページで JSON に書き出し、新しい版で読み込めるようにする |
+| 古い Web 版 | `kom26.github.io/shift` は新しい URL への案内ページにする。古い予定(localStorage)の引き継ぎはしない |
 | ログイン | Google と Apple。ログインしなくても端末の中だけで使える(iOS と同じ) |
 | 通知 | 予定の○分前の通知は、Cloud Functions の定期実行 + Web Push で送る(段階 4) |
 | アラーム・ウィジェット | PWA では作れない。入口(メニュー・設定・日の印)ごと出さない |
