@@ -1,0 +1,150 @@
+# Android 向け PWA 版 段階 1(土台)実装計画
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** iOS 版の土台(カレンダー・予定の編集・職場と給料・設定・ログインと同期)を、`web/` の PWA として動かす。
+
+**Architecture:** `ios/Shift/Core` を `web/src/core` に 1 ファイルずつ TypeScript で移し、`ios/ShiftTests` を Vitest に移して同じ結果を確かめる。画面は React で `ios/Shift/Views` の並びに合わせて作る。保存は IndexedDB、同期は Firebase Web SDK(iOS と同じパス)。
+
+**Tech Stack:** Vite 6、React 19、TypeScript 5、Vitest、vite-plugin-pwa(Workbox)、Firebase JS SDK 11、idb-keyval
+
+## Global Constraints
+
+- 移植の元は `ios/Shift`。見た目・挙動・文言は iOS と同じにする。簡略化しない。Web で同じにできない所は、完了報告で「仕様が変わる点」として書く
+- JSON の項目名・既定値・欠けたときの補い方は、Swift の `Codable`(`init(from:)`)と同じにする
+- Firestore・Storage のパスは iOS と同じ。`firestore.rules`・`storage.rules` は変えない
+- アラーム・ウィジェットは作らない。入口も出さない
+- 日付は `"yyyy-MM-dd"` 文字列、時刻は `"HH:mm"` 文字列(iOS と同じ)
+- フォントは Zen Maru Gothic(`ios/Shift/Resources/Fonts`)
+- 画面は縦向きのスマホ(幅 360〜430px)を基準にし、`env(safe-area-inset-*)` で空ける
+- コメントは日本語。iOS のコメントの書き方(やさしい言葉)に合わせる
+- Firebase の設定値は `web/.env.local` の `VITE_FIREBASE_*` から読む。無いときはログインを出さず、端末の中だけで動く
+
+## 移植の進め方(全タスク共通)
+
+各タスクで、次の順に進める。
+
+1. 元の Swift ファイルを全部読む
+2. 対応する `ios/ShiftTests` のテストを、Vitest に同じ入力・同じ期待値で移す(失敗することを確かめる)
+3. TypeScript に移す(関数名は Swift の名前を camelCase のまま使う)
+4. テストを通す
+5. `npm run typecheck && npm test` を通してコミットする
+
+画面のタスクは、2 の代わりに「開発サーバーで開き、Android の大きさ(412×915)でスクリーンショットを撮って、iOS 版の動きと見比べる」を行う。
+
+## ファイルの対応
+
+| iOS | Web |
+|---|---|
+| `Core/<Name>.swift` | `web/src/core/<name>.ts`(lowerCamel) |
+| `ShiftTests/<Name>Tests.swift` | `web/src/core/__tests__/<name>.test.ts` |
+| `Sync/<Name>.swift`、`Auth/<Name>.swift` | `web/src/sync/<name>.ts` |
+| `Views/**/<Name>.swift` | `web/src/views/**/<Name>.tsx` |
+| UserDefaults・ファイル | `web/src/platform/storage.ts`(IndexedDB) |
+
+---
+
+### Task 1: web/ の土台と PWA の外側
+
+**Files:**
+- Create: `web/package.json`, `web/tsconfig.json`, `web/vite.config.ts`, `web/index.html`, `web/src/main.tsx`, `web/src/App.tsx`, `web/src/styles/base.css`, `web/public/fonts/*`, `web/public/icons/*`, `web/.gitignore`, `web/src/vite-env.d.ts`
+- Modify: `firebase.json`(hosting を SPA にし、`/join/**` も `index.html` へ)
+
+- [ ] `npm create vite` 相当の構成を手で作る(React + TS)。依存: react, react-dom, firebase, idb-keyval / dev: vite, @vitejs/plugin-react, typescript, vitest, jsdom, vite-plugin-pwa, @types/react, @types/react-dom
+- [ ] `vite.config.ts`: `build.outDir = '../hosting/public'`、`emptyOutDir: true`、VitePWA(manifest: name「シフトパレット」、display standalone、portrait、theme_color、アイコン 192/512/maskable)
+- [ ] `index.html`: `viewport-fit=cover`、`apple-mobile-web-app-capable`、`theme-color`
+- [ ] `base.css`: Zen Maru Gothic の `@font-face`(Regular/Medium/Bold)、セーフエリアの CSS 変数、ライト・ダークの色
+- [ ] アイコンは `ios/Shift/Assets.xcassets/AppIcon.appiconset` の画像から作る
+- [ ] `npm run build` が `hosting/public` に出力し、`npm test` が 0 件で通ることを確かめてコミット
+
+### Task 2: 予定のモデルと日付・時刻の決まり
+
+**Files:** Create `web/src/core/shiftEvent.ts`, `web/src/core/rules.ts`, `web/src/core/eventReminder.ts`(型と読み込みだけ), tests `rules.test.ts`, `timeInput.test.ts`, `shiftEvent.test.ts`
+**元:** `Core/ShiftEvent.swift`, `Core/Rules.swift`, `Core/EventReminder.swift`, `ShiftTests/RulesTests.swift`, `ShiftTests/TimeInputTests.swift`, `ShiftTests/Fixtures.swift`
+
+**Interfaces (Produces):**
+- `type ShiftEvent = { id; title; memo; color; startDate: string|null; endDate; placed; allDay; startTime; endTime; workHours: number|null; workplaceId?; breakInNight?; barShowsTitle?; adjustment?; dailyWage?; labelId?; ownColor?; updatedAt?; updatedBy?; source?; url?; imageId?; reminders? }`
+- `decodeShiftEvent(raw: unknown): ShiftEvent`、`encodeShiftEvent(e): object`(Swift の `encode` と同じく nil の項目は出さない)
+- `Rules` の全関数(`parseTimeDigits`, `ymd`, `addDays`, `addMonths`, `weekday`, `weekStart`, `monthWeeks`, `monthGrid`, `resolveEndDate`, `workHours`, `breakOverride`, `formatHours`, `timeLabel`, `timedSegment` ほか)
+- `barShowsTime(e)`, `barLabel(e)`, `effectiveHours(e)`
+
+### Task 3: 表示の計算(バーの段組み・色・お金)
+
+**Files:** `web/src/core/{money,colorMath,layoutMath,spanLayout,timedLanes,weekMarkerLayout,conflicts,dropCheck,dragState}.ts` とテスト
+**元:** 同名の Swift と `MoneyTests`, `ColorMathTests`, `LayoutMathTests`, `SpanLayoutTests`, `TimedLanesTests`, `WeekMarkerLayoutTests`, `WeekLanesTests`, `ConflictsTests`, `DropCheckTests`, `PaletteTests`
+**Produces:** `SpanLayout.rows(events, weekCells): BarSpan[][]`, `WeekLanes.layout(...)`(`ios/Widget/WidgetModel.swift` の `WeekLanes` を `weekLanes.ts` に移す。月表示でも使っているため), `TimedLanes`, `Money.yen(n)`, `ColorMath.*`
+
+### Task 4: 祝日
+
+**Files:** `web/src/core/{holidays,builtinHolidays}.ts`, test `holidays.test.ts`
+**元:** `Holidays.swift`, `BuiltinHolidays.swift`, `HolidaysTests.swift`。取得は `fetch("https://holidays-jp.github.io/api/v1/{year}/date.json")`、保存は storage
+
+### Task 5: すべてのデータのモデル(同期で消さないため)
+
+段階 3 の画面より先に、データの型と読み書きだけ移す。同期で、ラベルやタスクを落とさないため。
+
+**Files:** `web/src/core/{workplace,eventLabel,anniversary,taskItem,favorites,syncSnapshot,alarmModels}.ts` とテスト
+**元:** 同名の Swift と `WorkplaceTests`, `WorkplaceCompatTests`, `WorkplaceRateTests`, `LabelTests`, `AnniversaryTests`, `AnniversaryIconTests`, `TaskItemTests`, `TaskLineTests`, `FavoritesTests`
+**注意:** `AlarmEntry` は表示しないが、`SyncSnapshot.alarms` をそのまま持ち回る(iPhone 側のアラームの記録を消さない)
+
+### Task 6: 給料・休憩・集計
+
+**Files:** `web/src/core/{breakRules,breakRuleDraft,breakRecalc,payCalculator,payCycle,monthlyPay,daySummary,summaryCards}.ts` とテスト
+**元:** 同名の Swift と `BreakRulesTests`, `BreakRuleDraftTests`, `BreakRecalcTests`, `PayCalculatorTests`, `PayCycleTests`, `MonthlyPayTests`, `DaySummaryTests`, `SummaryCardsTests`, `SummaryTests`
+
+### Task 7: Store(データの入れ物)と端末の保存
+
+**Files:** `web/src/platform/storage.ts`, `web/src/core/store.ts`, `web/src/core/syncedPrefs.ts`, `web/src/state/useStore.ts`(React から購読する), tests `store.test.ts`, `storeExtras.test.ts`, `storePay.test.ts`, `storePayCycle.test.ts`, `storeUnplaced.test.ts`, `labelBulk.test.ts`
+**元:** `Store.swift`, `SyncedPrefs.swift`, `LabelBulk.swift`, `Appearance.swift`, 同名テスト
+**Produces:** `class Store`(Swift の `@Observable` の代わりに、変更を `subscribe(listener)` で知らせる。メソッド名は Swift と同じ)、`useStore()`、`usePref(key, default)`(`@AppStorage` の代わり)
+
+### Task 8: アプリの外枠(RootView)
+
+**Files:** `web/src/views/RootView.tsx`, `Theme.ts`, `AppFont.ts`, `CalendarBackground.tsx`, `PagerView.tsx`, `TwoWayPicker.tsx`, `SwipeDeleteLabel.tsx`, `KeyboardDismissBar`(Web では不要か確かめて、要らなければ報告), `UnsavedEdits.ts`
+**元:** `Views/*.swift`。見出し・サイドバー・月/週の切り替え・下の集計の帯の配置を iOS と同じにする。シートは下から出るボトムシート(`presentationDetents` の medium / large を再現)
+
+### Task 9: 月表示
+
+**Files:** `web/src/views/calendar/{MonthView,EventBar,ArrowTagShape,FixedWidthTime,TaskTag}.tsx`, tests `monthGrid.test.ts`, `monthLeveling.test.ts`, `barFont.test.ts`
+**元:** `Views/Calendar/MonthView.swift`, `EventBar.swift` ほか
+
+### Task 10: 週表示
+
+**Files:** `web/src/views/calendar/WeekView.tsx`
+**元:** `Views/Calendar/WeekView.swift`
+
+### Task 11: 日の一覧
+
+**Files:** `web/src/views/sidebar/DaySheet.tsx`, `SummaryStrip.tsx`
+**元:** `DaySheet.swift`, `SummaryStrip.swift`
+
+### Task 12: 予定の編集
+
+**Files:** `web/src/views/editor/{EventEditor,EventEditorFlow,LoopingWheel,TimeWheelField,ColorGridSheet,BarLookPreview,PayBreakdownRows}.tsx`
+**元:** `Views/Editor/` の同名ファイル(`AttachmentFields`、`ReminderSection` は段階 3・4。それまでは iOS と同じ位置に何も出さない)
+
+### Task 13: ドラッグでの移動・コピー
+
+**Files:** `web/src/views/calendar/{EventDragSource,EventDropDelegate,CopyDatesSheet}.tsx`
+**元:** 同名の Swift。長押しで持ち上げ、指を離した日に置く(Pointer Events)
+
+### Task 14: 職場と給料の画面
+
+**Files:** `web/src/views/sidebar/{WorkplaceManageView,WorkplacePages,WorkplaceEditor,PaydaySheet,PayBasisSheet,OvernightLookView,BarFontSheet,BarSample,DaySpanSheet?}.tsx`
+**元:** 同名の Swift(`DaySpanSheet` は取り込み用なので段階 3)
+
+### Task 15: 設定と最初のチュートリアル
+
+**Files:** `web/src/views/sidebar/SettingsView.tsx`, `web/src/views/tutorial/FirstTutorialView.tsx`, test `firstTutorial.test.ts`
+**元:** `SettingsView.swift`(ウィジェット・アラームの項目は出さない), `FirstTutorialView.swift`, `Resources/Tutorial/*`
+
+### Task 16: ログインと同期
+
+**Files:** `web/src/sync/{firebase,authService,profileSettings,accountSync,remoteDocs,firestoreBacking}.ts`, `web/src/views/sidebar/{AccountSection,AccountManageSection}.tsx`, `web/src/views/RestoringOverlay.tsx`, test `accountSync.test.ts`
+**元:** `Auth/*.swift`, `Sync/AccountSync.swift`, `Sync/RemoteDocs.swift`, `Sync/FirestoreBacking.swift`, `AccountSyncTests.swift`
+**注意:** Google は `signInWithPopup`、Apple は `OAuthProvider('apple.com')` の `signInWithRedirect`。設定値が無いときはログインの欄を「準備中」にせず、出さない(設定値が届いたら出る)
+
+### Task 17: 確認と公開の準備
+
+- [ ] `npm run build` → `firebase emulators:start --only hosting` か `vite preview` で、オフラインで開けること、ホームに追加できること(Lighthouse の PWA 項目)を確かめる
+- [ ] 「仕様が変わる点」の一覧を更新し、ユーザーに報告する。公開は聞いてから
