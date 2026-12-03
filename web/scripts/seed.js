@@ -1,6 +1,7 @@
 // 画面の確認用の予定(scripts/shot.mjs の操作JS として使う)
 (() => {
-  const { store } = window.__shift;
+  const { store, defaults } = window.__shift;
+  defaults.set("tutorialDone", true);
   if (store.events.length) return;
   store.addWorkplaceNamed("カフェ", "#8dbff2");
   store.addWorkplaceNamed("居酒屋", "#f2bf8d");

@@ -15,6 +15,8 @@ import type { Fetched, RemoteDocs } from "./sync/remoteDocs";
 import "./styles/base.css";
 import { App } from "./App";
 import { BarFontSize } from "./views/calendar/barFontSize";
+import { registerSW } from "virtual:pwa-register";
+import { showDialog } from "./views/common/Dialog";
 
 /** Firebase の設定が無いときの、何もしない入れ物(ログインできないので、呼ばれない) */
 const noBacking: RemoteDocs = {
@@ -69,3 +71,14 @@ async function start() {
 }
 
 void start();
+
+// 画面をオフラインでも開けるようにする。新しい版が届いたら、読み込み直すか聞く
+const updateSW = registerSW({
+  onNeedRefresh() {
+    void showDialog({
+      title: "新しいバージョンがあります",
+      message: "読み込み直すと、新しいバージョンになります。",
+      buttons: [{ label: "あとで", role: "cancel" }, { label: "読み込み直す", bold: true }],
+    }).then((i) => { if (i === 1) void updateSW(true); });
+  },
+});

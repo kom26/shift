@@ -14,7 +14,7 @@ for (const [x, y] of JSON.parse(taps)) {
   await page.mouse.click(x, y);
   await page.waitForTimeout(450);
 }
-await page.waitForTimeout(600);
+await page.waitForTimeout(1500);
 await page.screenshot({ path: out });
 console.log(logs.join("\n") || "no console errors");
 await browser.close();

@@ -21,6 +21,8 @@ import { Drawer, DrawerDivider, DrawerRow, drawerIcons } from "./Drawer";
 import { SettingsSheet } from "./sidebar/SettingsView";
 import { AccountSection } from "./sidebar/AccountSection";
 import { RestoringOverlay } from "./RestoringOverlay";
+import { FirstTutorialView } from "./tutorial/FirstTutorialView";
+import { FirstTutorial } from "./tutorial/firstTutorial";
 import { WorkplaceManageSheet } from "./sidebar/WorkplaceManageView";
 import { FilterSheet } from "./sidebar/FilterSheet";
 import { PaydaySheet } from "./sidebar/PaydaySheet";
@@ -34,7 +36,7 @@ export type CalendarMode = "week" | "month";
 /** アプリの外枠(RootView.swift)。ヘッダー・カレンダー・未配置エリアと、各画面の出入り口 */
 export function RootView() {
   const store = useStore();
-  const { holidays, auth } = useApp();
+  const { holidays, auth, sync, defaults } = useApp();
   useObserve(holidays);
   useObserve(auth);
   const scheme = useScheme();
@@ -67,6 +69,20 @@ export function RootView() {
   const [dropChoice, setDropChoice] = useState<DropChoice | null>(null);
 
   const calendarBackground = backgroundColor(calendarBackgroundKey, scheme);
+  const [tutorialDone, setTutorialDone] = usePref(FirstTutorial.doneKey, false);
+  const [showTutorial, setShowTutorial] = useState(false);
+
+  /** 紹介を出す(まだ「使い始める」を押していなければ、開くたびに)。アカウントのデータを読み込み中の人には出さない */
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (sync.status.restoring || sync.status.choice) return;
+      // 招待のリンクで開いたときの判断は、段階 2 で招待を移したときに足す
+      if (FirstTutorial.shouldShow(defaults, false)) setShowTutorial(true);
+    }, 1000);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  void tutorialDone;
 
   useEffect(() => {
     void holidays.load(Rules.ymd(anchor).year);
@@ -354,6 +370,7 @@ export function RootView() {
         )}
         <DragLayer />
         <RestoringOverlay />
+        {showTutorial && <FirstTutorialView onStart={() => { setTutorialDone(true); setShowTutorial(false); }} onLater={() => setShowTutorial(false)} />}
       </div>
     </CalendarEnvProvider>
   );
