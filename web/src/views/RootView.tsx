@@ -32,6 +32,7 @@ import { FirstTutorial } from "./tutorial/firstTutorial";
 import { LabelManageSheet } from "./sidebar/LabelViews";
 import { TaskManageSheet } from "./sidebar/TaskManageView";
 import { PhotoAlbumSheet } from "./sidebar/PhotoAlbumView";
+import { ScreenshotImportSheet } from "./import/ScreenshotImportSheet";
 import { TaskEditorSheet } from "./editor/TaskEditor";
 import { newTask, taskMarkerOf, type TaskItem } from "../core/taskItem";
 import { WorkplaceManageSheet } from "./sidebar/WorkplaceManageView";
@@ -93,6 +94,7 @@ export function RootView() {
   const [showLabels, setShowLabels] = useState(false);
   const [showTasks, setShowTasks] = useState(false);
   const [showPhotos, setShowPhotos] = useState(false);
+  const [showShotImport, setShowShotImport] = useState(false);
   const [taskEditing, setTaskEditing] = useState<{ task: TaskItem; isNew: boolean } | null>(null);
   const [showFilter, setShowFilter] = useState(false);
   const [showCreateCalendar, setShowCreateCalendar] = useState(false);
@@ -711,6 +713,8 @@ export function RootView() {
           )}
         </Sheet>
         <TaskEditorSheet target={taskEditing} onClose={() => setTaskEditing(null)} />
+        <ScreenshotImportSheet open={showShotImport} onClose={() => setShowShotImport(false)} onMessage={showToast}
+          onAddedTasks={(n) => showToast(`${n}件の開始・締切を追加しました`)} />
         <SharedEventDetailSheet eventId={sharedDetail} onClose={() => setSharedDetail(null)} onEventSaved={eventSaved} />
         <PaydaySheet date={paydayTarget} onClose={() => setPaydayTarget(null)} />
         <FilterSheet open={showFilter} onClose={() => setShowFilter(false)} />
@@ -787,7 +791,13 @@ export function RootView() {
         {addMenuOpen && (
           <AddMenu title={selectedDate ? `${Rules.ymd(selectedDate).month}月${Rules.ymd(selectedDate).day}日に予定追加` : "予定追加"}
             onClose={() => setAddMenuOpen(false)} onAddEvent={() => { setAddMenuOpen(false); addFromHeader(); }}
-            onAddTask={() => { setAddMenuOpen(false); setTaskEditing({ task: newTask(undefined, selectedDate ?? Rules.today()), isNew: true }); }} />
+            onAddTask={() => { setAddMenuOpen(false); setTaskEditing({ task: newTask(undefined, selectedDate ?? Rules.today()), isNew: true }); }}
+            onImport={() => {
+              setAddMenuOpen(false);
+              // 読み取りは、サーバー経由で使うので、ログインが要る
+              if (!auth.account) showToast("AIで画像から追加は、アカウント登録かログインが必要です");
+              else setShowShotImport(true);
+            }} />
         )}
         {dropChoice && (
           <DropChoiceMenu choice={dropChoice} onMove={() => applyDrop(false)} onCopy={() => applyDrop(true)}
