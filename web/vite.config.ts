@@ -29,8 +29,9 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,png,jpg,ttf,mp3,mp4,woff2}"],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         navigateFallback: "/index.html",
-        // iPhone の招待リンク(Universal Links)の確認ファイルは、Service Worker に横取りさせない
-        navigateFallbackDenylist: [/^\/\.well-known\//],
+        // iPhone の招待リンク(Universal Links)の確認ファイルと、招待の案内ページは、Service Worker に横取りさせない
+        // (案内ページは段階 2 で PWA の中に移す)
+        navigateFallbackDenylist: [/^\/\.well-known\//, /^\/join\//],
       },
     }),
   ],
