@@ -1,6 +1,8 @@
 import { CircleX, Image as ImageIcon, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AttachmentSession, imageBlob, saveImage } from "../../platform/attachments";
+import { Cloud } from "../../sync/attachmentCloud";
+import { Spinner } from "../common/Spinner";
 import { linkDestination } from "../sidebar/TaskRowView";
 import { Row, Section } from "../common/Form";
 import { confirmDialog } from "../common/Dialog";
@@ -87,6 +89,7 @@ export function AttachmentFields({ memo, setMemo, url, setUrl, imageId, setImage
     if (imageId) session.didRemove(imageId);
     session.didAdd(id);
     setImageId(id);
+    void Cloud.upload(id);
   };
 
   const chip = (text: string, onClick: () => void) => (
@@ -195,19 +198,36 @@ export function AttachmentFields({ memo, setMemo, url, setUrl, imageId, setImage
   );
 }
 
-/** 画像 1 枚の表示(AttachmentImageView)。端末になければ、段階 3 でクラウドから取ってくる */
+/** 画像 1 枚の表示(AttachmentImageView)。端末になければ、クラウドから取ってくる */
 export function AttachmentImage({ imageId, fill }: { imageId: string; fill?: boolean }) {
   const [src, setSrc] = useState<string | null>(null);
-  const [missing, setMissing] = useState(false);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     let url: string | null = null;
     let alive = true;
-    void imageBlob(imageId).then((b) => {
-      if (!alive) return;
-      if (!b) return setMissing(true);
+    const sleep = (s: number) => new Promise((r) => window.setTimeout(r, s * 1000));
+    const show = (b: Blob) => {
       url = URL.createObjectURL(b);
       setSrc(url);
-    });
+    };
+    setSrc(null);
+    setLoading(true);
+    void (async () => {
+      const b = await imageBlob(imageId);
+      if (!alive) return;
+      if (b) return show(b);
+      // 付けた人の送信が、まだ終わっていないことがある(予定のほうが先に届く)。少し待って、何度か取り直す
+      for (const wait of [0, 2, 5, 10]) {
+        if (wait > 0) await sleep(wait);
+        if (!alive) return;
+        if (await Cloud.download(imageId)) {
+          const got = await imageBlob(imageId);
+          if (alive && got) show(got);
+          break;
+        }
+      }
+      if (alive) setLoading(false);
+    })();
     return () => {
       alive = false;
       if (url) URL.revokeObjectURL(url);
@@ -216,7 +236,7 @@ export function AttachmentImage({ imageId, fill }: { imageId: string; fill?: boo
   if (!src) {
     return (
       <div style={{ width: "100%", height: "100%", background: "var(--secondary-system-fill)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "var(--secondary-label)", textAlign: "center" }}>
-        {missing ? "画像を読み込めません" : ""}
+        {loading ? <Spinner /> : "画像を読み込めません"}
       </div>
     );
   }
@@ -235,3 +255,4 @@ export function AttachmentImageViewer({ imageId, onClose }: { imageId: string; o
     </div>
   );
 }
+

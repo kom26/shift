@@ -223,7 +223,7 @@ export function EventEditorFlow({ start, onEventSaved }: { start: FlowStart; onE
       if (source !== id) attachments.didRemove(id);
       return source;
     }
-    const copy = (await sharedView.imageCopier?.duplicate(id, dest ?? "")) ?? null;
+    const copy = (await sharedView.imageCopier?.duplicate(id, dest)) ?? null;
     if (copy === null) return null;
     // この編集で足した画像や写しは、もう使わないので消す(元の予定の画像は、保存するまで残す)
     if (attachments.added.includes(id)) attachments.didRemove(id);

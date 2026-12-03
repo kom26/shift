@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, CirclePlus, ListFilter, Menu, Plus, Settings, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, CirclePlus, Images, ListFilter, Menu, Plus, Settings, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { LayoutMath } from "../core/layoutMath";
 import { Rules } from "../core/rules";
@@ -31,6 +31,7 @@ import { FirstTutorialView } from "./tutorial/FirstTutorialView";
 import { FirstTutorial } from "./tutorial/firstTutorial";
 import { LabelManageSheet } from "./sidebar/LabelViews";
 import { TaskManageSheet } from "./sidebar/TaskManageView";
+import { PhotoAlbumSheet } from "./sidebar/PhotoAlbumView";
 import { TaskEditorSheet } from "./editor/TaskEditor";
 import { newTask, taskMarkerOf, type TaskItem } from "../core/taskItem";
 import { WorkplaceManageSheet } from "./sidebar/WorkplaceManageView";
@@ -91,6 +92,7 @@ export function RootView() {
   const [showWorkplaces, setShowWorkplaces] = useState(false);
   const [showLabels, setShowLabels] = useState(false);
   const [showTasks, setShowTasks] = useState(false);
+  const [showPhotos, setShowPhotos] = useState(false);
   const [taskEditing, setTaskEditing] = useState<{ task: TaskItem; isNew: boolean } | null>(null);
   const [showFilter, setShowFilter] = useState(false);
   const [showCreateCalendar, setShowCreateCalendar] = useState(false);
@@ -392,6 +394,11 @@ export function RootView() {
   };
 
   /** 右上の ⊕ を押したとき。共有カレンダーを開いているときは、そのまま追加。そうでなければメニューを開閉する */
+  /** 写真の一覧を開く。自分のカレンダーでは絞り込みの左、共有カレンダーでは設定の左 */
+  const photosButton = (
+    <IconButton label="写真" onClick={() => closingDaySheet(() => setShowPhotos(true))}><Images size={21} /></IconButton>
+  );
+
   const tapAdd = () => {
     if (sharedView.isOpen) addFromHeader();
     else setAddMenuOpen(!addMenuOpen);
@@ -592,10 +599,13 @@ export function RootView() {
             <button type="button" onClick={goToday} style={{ fontSize: 15, padding: "0 6px", minHeight: 36, color: "var(--accent)" }}>今日</button>
             <span style={{ flex: 1 }} />
             {sharedView.isOpen ? (
-              // 共有カレンダーでは、週計の代わりに、その共有カレンダーの設定を開く
+              <>
+              {photosButton}
+              {/* 共有カレンダーでは、週計の代わりに、その共有カレンダーの設定を開く */}
               <IconButton label="共有カレンダーの設定" onClick={() => closingDaySheet(() => setCalendarDetail(sharedView.calendar))}>
                 <Settings size={21} />
               </IconButton>
+              </>
             ) : (
               <>
                 <button
@@ -605,6 +615,7 @@ export function RootView() {
                 >
                   週計
                 </button>
+                {photosButton}
                 <IconButton label="職場フィルタ" onClick={() => closingDaySheet(() => setShowFilter(true))}>
                   <span style={{ width: 22, height: 22, borderRadius: "50%", border: `1.6px solid ${filterOn ? "var(--accent)" : "var(--label)"}`, background: filterOn ? "var(--accent)" : "transparent", color: filterOn ? "var(--on-accent)" : "var(--label)", display: "flex", alignItems: "center", justifyContent: "center" }}>
                     <ListFilter size={13} />
@@ -706,6 +717,8 @@ export function RootView() {
         <WorkplaceManageSheet open={showWorkplaces} onClose={() => setShowWorkplaces(false)} />
         <LabelManageSheet open={showLabels} onClose={() => setShowLabels(false)} />
         <TaskManageSheet open={showTasks} onClose={() => setShowTasks(false)} />
+        <PhotoAlbumSheet open={showPhotos} shared={sharedView.isOpen} onClose={() => setShowPhotos(false)}
+          onShowDay={(date) => { setShowPhotos(false); eventSaved(date, sharedView.calendar?.id ?? null); }} />
         <SettingsSheet open={showSettings} onClose={() => setShowSettings(false)} account={<AccountSection />} anniversaries={() => <AnniversaryListView />} />
         <CalendarCreateSheet open={showCreateCalendar} onClose={() => setShowCreateCalendar(false)} />
         <CalendarJoinSheet code={joinTarget} onClose={() => {

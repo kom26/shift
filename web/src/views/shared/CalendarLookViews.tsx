@@ -13,6 +13,7 @@ import { showDialog } from "../common/Dialog";
 import { Form, Row, Section, SwipeRow } from "../common/Form";
 import { AnniversaryIcon, ColorDot } from "../common/icons";
 import { useNav } from "../common/NavStack";
+import { Spinner } from "../common/Spinner";
 import { Popover } from "../common/Popover";
 import { BarButton, NavBar, Sheet, useSheet } from "../common/Sheet";
 import { TwoWayPicker } from "../common/TwoWayPicker";
@@ -163,9 +164,7 @@ export function MemberColorsView({ calendar, members, myUid }: { calendar: Share
   );
 }
 
-export function Spinner({ size = 20 }: { size?: number }) {
-  return <span aria-label="読み込み中" style={{ width: size, height: size, borderRadius: "50%", border: "2px solid var(--tertiary-label)", borderTopColor: "transparent", display: "inline-block", animation: "spin 0.8s linear infinite" }} />;
-}
+export { Spinner };
 
 /** 参加者 1 人(または、このカレンダーで作った予定)の色。まとめて変えるか、予定の種類ごとに変える */
 function MemberColorDetail({ title, ownerUid, isMe = false }: { title: string; ownerUid: string | null; isMe?: boolean }) {

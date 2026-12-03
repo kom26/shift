@@ -15,6 +15,9 @@ import { FirestoreCalendars, FirestoreSharedAnniversaries, FirestoreSharedEvents
 import type { SharedEventsBacking } from "./sync/sharedEvent";
 import { SharedPublisher } from "./sync/sharedPublisher";
 import { SharedViewState } from "./sync/sharedViewState";
+import { AttachmentCloud, Cloud, setAttachmentCloud } from "./sync/attachmentCloud";
+import { StorageBacking } from "./sync/storageBacking";
+import { AttachmentSession } from "./platform/attachments";
 import { syncedPrefKeys } from "./core/syncedPrefs";
 import type { Fetched, RemoteDocs } from "./sync/remoteDocs";
 import "./styles/base.css";
@@ -65,6 +68,10 @@ async function start() {
   if (mock) sharedView.anniversaryBacking = mock.anniversaries;
   else if (fb) sharedView.anniversaryBacking = new FirestoreSharedAnniversaries(fb.db);
   sharedView.attach(store);
+  // 付けた画像のクラウドの置き場(ログインしている間だけ送受信する)
+  if (fb) setAttachmentCloud(new AttachmentCloud(new StorageBacking(fb.app), () => fb.auth.currentUser?.uid ?? null, defaults));
+  AttachmentSession.remove = Cloud.remove;
+  sharedView.imageCopier = { duplicate: Cloud.duplicate, remove: Cloud.remove };
   calendars.onChange = () => {
     publisher.schedule();
     sharedView.syncOverlay();
@@ -84,8 +91,12 @@ async function start() {
     if (uid === currentUid) return;
     currentUid = uid;
     if (uid) {
-      void calendars.start(uid);
-      void sync.start(uid);
+      void Promise.all([calendars.start(uid), sync.start(uid)]).then(() => {
+        // 付けた画像の片づけ(使われていない古い画像を消し、送れていない画像を送る)
+        if (currentUid !== uid) return;
+        const used = [...store.events, ...store.favorites].map((e) => e.imageId).concat(store.tasks.map((t) => t.imageId));
+        return Cloud.sweep(new Set(used.filter((x): x is string => !!x)));
+      });
     } else {
       sync.stop();
       sharedView.close();
@@ -98,6 +109,8 @@ async function start() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     sync.retryIfNeeded();
+    // 共有の予定に付けた画像で、送れていなかったものを送り直す
+    void Cloud.retryPending();
     // 承認や参加者の変更など、閉じている間に変わった参加の状態を取り直す
     void calendars.refresh();
     publisher.schedule();

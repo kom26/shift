@@ -18,7 +18,8 @@ type ModeMap = Record<string, boolean>;
 
 /** 共有の予定に付けた画像の、複製と片づけ(段階 3 の AttachmentCloud がつなぐ) */
 export interface SharedImageCopier {
-  duplicate(imageId: string, calendarId: string): Promise<string | null>;
+  /** calendarId の共有カレンダーの置き場に複製する(null は自分の置き場) */
+  duplicate(imageId: string, calendarId: string | null): Promise<string | null>;
   remove(imageId: string): Promise<void>;
 }
 

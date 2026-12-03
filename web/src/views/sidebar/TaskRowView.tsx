@@ -1,4 +1,7 @@
 import { Check, Flag, Link, Camera, Play } from "lucide-react";
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import { AttachmentImageViewer } from "../editor/AttachmentFields";
 import { Rules } from "../../core/rules";
 import { taskRowTime, type TaskRow } from "../../core/taskItem";
 import { eventFill } from "../theme";
@@ -16,9 +19,10 @@ export function linkDestination(text: string): string | null {
   }
 }
 
-/** 行の右に出す、画像とリンクの印(AttachmentIcons)。画像の大きな表示は、段階 3 の写真の移植でつなぐ */
+/** 行の右に出す、画像とリンクの印(AttachmentIcons)。カメラを押すと、画像を大きく見る */
 export function AttachmentIcons({ imageId, url, onOpenImage }: { imageId?: string; url?: string; onOpenImage?: (id: string) => void }) {
   const dest = url ? linkDestination(url) : null;
+  const [viewing, setViewing] = useState(false);
   const icon = (node: React.ReactNode, label: string, onClick: () => void) => (
     <button type="button" aria-label={label} onClick={(e) => { e.stopPropagation(); onClick(); }}
       style={{ width: 36, height: 40, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--secondary-label)", flex: "none" }}>
@@ -27,8 +31,12 @@ export function AttachmentIcons({ imageId, url, onOpenImage }: { imageId?: strin
   );
   return (
     <span style={{ display: "inline-flex" }}>
-      {imageId && icon(<Camera size={19} />, "画像を開く", () => onOpenImage?.(imageId))}
+      {imageId && icon(<Camera size={19} />, "画像を開く", () => (onOpenImage ? onOpenImage(imageId) : setViewing(true)))}
       {dest && icon(<Link size={18} />, "リンクを開く", () => window.open(dest, "_blank", "noopener"))}
+      {viewing && imageId && createPortal(
+        <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+          <AttachmentImageViewer imageId={imageId} onClose={() => setViewing(false)} />
+        </div>, document.body)}
     </span>
   );
 }
