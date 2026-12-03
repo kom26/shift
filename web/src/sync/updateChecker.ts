@@ -1,0 +1,61 @@
+import { doc, getDoc } from "firebase/firestore";
+import { decideUpdate, type UpdateAction } from "../core/appUpdate";
+import { Observable } from "../core/observable";
+import { firebase } from "./firebase";
+
+/**
+ * 更新のお知らせを出すか決める(UpdateChecker)。
+ * ゆるいお知らせ: Service Worker が新しい版を見つけたとき(iOS の TestFlight の代わりに、読み込み直すと新しい版になる)。
+ * 強制: Firestore の config/app の webMinBuild より古い版のとき(iOS の minBuild と同じ考え。Web 版はビルド番号が別なので、別の項目)
+ */
+export class UpdateChecker extends Observable {
+  action: UpdateAction = "none";
+  /** 「あとで」で閉じたか(アプリを閉じるまで。次に起動したときは、また出る) */
+  private dismissed = false;
+  /** 新しい版に切り替える(Service Worker をつないだら入る) */
+  private apply: (() => void) | null = null;
+
+  get showsSoft(): boolean {
+    return this.action === "soft" && !this.dismissed;
+  }
+
+  get showsForce(): boolean {
+    return this.action === "force";
+  }
+
+  /** Service Worker が、新しい版を用意できた */
+  newVersionReady(apply: () => void): void {
+    this.apply = apply;
+    if (this.action !== "force") this.action = "soft";
+    this.notify();
+  }
+
+  /** 起動したときと、アプリに戻ったときに、Firestore の設定を読む */
+  async check(): Promise<void> {
+    const fb = firebase();
+    if (!fb) return;
+    try {
+      const snap = await getDoc(doc(fb.db, "config", "app"));
+      const data = snap.data();
+      if (!data) return;
+      const min = typeof data.webMinBuild === "number" ? data.webMinBuild : 0;
+      if (decideUpdate(__APP_BUILD__, { latestBuild: min, minBuild: min, mode: "force" }) === "force") {
+        this.action = "force";
+        this.notify();
+      }
+    } catch {
+      // 読めなければ、何も出さない
+    }
+  }
+
+  dismiss(): void {
+    this.dismissed = true;
+    this.notify();
+  }
+
+  /** 新しい版にする(用意できていれば切り替え、まだなら読み込み直す) */
+  update(): void {
+    if (this.apply) this.apply();
+    else location.reload();
+  }
+}

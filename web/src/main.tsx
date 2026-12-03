@@ -24,7 +24,11 @@ import "./styles/base.css";
 import { App } from "./App";
 import { BarFontSize } from "./views/calendar/barFontSize";
 import { registerSW } from "virtual:pwa-register";
-import { showDialog } from "./views/common/Dialog";
+import { UpdateChecker } from "./sync/updateChecker";
+import { UpdateNoticeOverlay } from "./views/UpdateNoticeOverlay";
+
+/** 更新のお知らせ(起動したときと、アプリに戻ったときに確かめる) */
+const updater = new UpdateChecker();
 
 /** Firebase の設定が無いときの、何もしない入れ物(ログインできないので、呼ばれない) */
 const noBacking: RemoteDocs = {
@@ -109,6 +113,7 @@ async function start() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     sync.retryIfNeeded();
+    void updater.check();
     // 共有の予定に付けた画像で、送れていなかったものを送り直す
     void Cloud.retryPending();
     // 承認や参加者の変更など、閉じている間に変わった参加の状態を取り直す
@@ -118,11 +123,12 @@ async function start() {
   });
   const holidays = new Holidays(defaults);
   // 開発中だけ、画面の確認用に入れ物を触れるようにする(本番のビルドには入らない)
-  if (import.meta.env.DEV) Object.assign(window, { __shift: { store, defaults, calendars, sharedView } });
+  if (import.meta.env.DEV) Object.assign(window, { __shift: { store, defaults, calendars, sharedView, updater } });
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <AppProvider env={{ store, holidays, defaults, auth, sync, profile, calendars, sharedView, publisher }}>
         <App />
+        <UpdateNoticeOverlay checker={updater} />
       </AppProvider>
     </StrictMode>,
   );
@@ -130,13 +136,16 @@ async function start() {
 
 void start();
 
-// 画面をオフラインでも開けるようにする。新しい版が届いたら、読み込み直すか聞く
+// 画面をオフラインでも開けるようにする。新しい版が届いたら、更新のお知らせを出す
 const updateSW = registerSW({
   onNeedRefresh() {
-    void showDialog({
-      title: "新しいバージョンがあります",
-      message: "読み込み直すと、新しいバージョンになります。",
-      buttons: [{ label: "あとで", role: "cancel" }, { label: "読み込み直す", bold: true }],
-    }).then((i) => { if (i === 1) void updateSW(true); });
+    updater.newVersionReady(() => void updateSW(true));
+  },
+  onRegisteredSW(_url, registration) {
+    if (!registration) return;
+    // 開いたままでも新しい版に気づけるよう、1 時間ごとと、アプリに戻ったときに確かめる
+    window.setInterval(() => void registration.update(), 60 * 60 * 1000);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void registration.update(); });
   },
 });
+void updater.check();

@@ -2,7 +2,11 @@ import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
+/** この Web 版のビルド番号(作った日時。yyyyMMddHHmm、UTC)。アップデートのお知らせで、Firestore の config/app の webMinBuild と比べる */
+const appBuild = Number(new Date().toISOString().replace(/\D/g, "").slice(0, 12));
+
 export default defineConfig({
+  define: { __APP_BUILD__: JSON.stringify(appBuild) },
   plugins: [
     react(),
     VitePWA({
