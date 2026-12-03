@@ -159,8 +159,11 @@
 - [x] Task 9: 月表示(`views/calendar/MonthView.tsx`・`EventBar.tsx`)
 - [x] Task 10: 週表示(`views/calendar/WeekView.tsx`)
 - [ ] Task 8: RootView の残り(ドロワー・⊕ のメニュー・移動/コピーのメニュー・スタンプ・トースト・各シートの出入り口)。いまは最初の形だけ
-- [ ] Task 11: DaySheet(Sheet・Form・SwipeRow はできている)
-- [ ] Task 12〜17
+- [x] Task 11: DaySheet
+- [x] Task 12: 予定の編集(EventEditor)。通知の欄は段階 4、保存先の切り替え(EventEditorFlow)は段階 2
+- [x] Task 13: ドラッグでの移動・コピー(月・週・予定一覧の行から)
+- [~] Task 14: 職場の編集(WorkplaceEditor・WorkplacePages・WorkLabelSheet・LabelEditor)はできた。職場の管理・給料日の詳細・給与の基準・バーのフォント・背景は、これから
+- [ ] Task 15〜17
 
 確認のしかた: `cd web && npx vite --port 5199` → `node scripts/shot.mjs http://localhost:5199/ <png> light "$(cat scripts/seed.js)"`(Chrome で 412×915 のスクリーンショット。`scripts/seed.js` は試しの予定を入れる)
 
@@ -171,3 +174,5 @@
 - 画面の文字: iOS のシステムフォント(SF・ヒラギノ)ではなく、端末のフォント(Android は Roboto・Noto Sans CJK)
 - 触覚フィードバック: 振動(Vibration API)で代える
 - アラーム: 月・週表示のベルと、予定一覧のアラームのチップは出さない(iPhone のアラームの記録は、同期で消さずに持ち回る)
+- 日付の選択: iOS の小さなカレンダーの代わりに、Android の日付の画面(ネイティブ)を開く
+- メニューで選ぶ行(締め日など): iOS のメニューの代わりに、Android の選択の画面(ネイティブ)を開く

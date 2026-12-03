@@ -363,7 +363,7 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
     if (!minuteItems.includes(curM)) minuteItems = [...minuteItems, curM].sort((a, b) => a - b);
     if (curH >= maxHour) minuteItems = [0];
     return (
-      <div style={{ display: "flex", alignItems: "center", height: 140 }}>
+      <div style={{ display: "flex", alignItems: "center", height: 140, width: "100%" }}>
         <Wheel label="時" values={Rules.hourOptions(maxHour)} selection={curH} align="right" format={pad2}
           onChange={(h) => setTime(p, `${pad2(h)}:${pad2(h >= maxHour ? 0 : curM)}`)} />
         <span style={{ fontSize: 20, fontVariantNumeric: "tabular-nums" }}>:</span>
