@@ -17,6 +17,11 @@ import { PagerView, type PagerCommand } from "./PagerView";
 import { Sheet, type Detent } from "./common/Sheet";
 import { EventEditor } from "./editor/EventEditor";
 import { AddMenu } from "./AddMenu";
+import { Drawer, DrawerDivider, DrawerRow, drawerIcons } from "./Drawer";
+import { SettingsSheet } from "./sidebar/SettingsView";
+import { WorkplaceManageSheet } from "./sidebar/WorkplaceManageView";
+import { FilterSheet } from "./sidebar/FilterSheet";
+import { PaydaySheet } from "./sidebar/PaydaySheet";
 import { newEvent, newUnplacedEvent } from "../core/shiftEvent";
 import { DaySheet } from "./sidebar/DaySheet";
 import { DropChoiceMenu, type DropChoice } from "./DropChoiceMenu";
@@ -48,6 +53,11 @@ export function RootView() {
   const [dayDetent, setDayDetent] = useState<Detent>("medium");
   /** 開いている予定の編集 */
   const [editing, setEditing] = useState<{ event: ShiftEvent; isNew: boolean; favorite?: boolean } | null>(null);
+  const [showDrawer, setShowDrawer] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showWorkplaces, setShowWorkplaces] = useState(false);
+  const [showFilter, setShowFilter] = useState(false);
+  const [paydayTarget, setPaydayTarget] = useState<string | null>(null);
   /** 右上の ⊕ を押して開くメニュー(開いている間、ボタンは ⊗) */
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   /** 予定をドラッグして日付で離したときの「移動 / コピー」の選択 */
@@ -73,6 +83,19 @@ export function RootView() {
     // 週表示にしたら、その日の予定一覧は閉じる
     if (next === "week") closeDaySheet();
     setMode(next);
+  };
+
+  /** ドロワーを閉じる。開く画面があれば、閉じ終わってから開く */
+  const closeDrawer = (then?: () => void) => {
+    setShowDrawer(false);
+    if (then) window.setTimeout(then, 250);
+  };
+
+  /** 予定一覧(半分の高さ)を開いたまま、後ろの上のボタンを押したとき。予定一覧を閉じてから開く */
+  const closingDaySheet = (open: () => void) => {
+    if (dayTarget === null) return open();
+    closeDaySheet();
+    window.setTimeout(open, 350);
   };
 
   const closeDaySheet = () => {
@@ -178,7 +201,7 @@ export function RootView() {
     startMonday, summaryOn, selectedDate,
     onSelectDay: tapDay, onSelectEvent: edit, onTapEvent: tapEvent,
     onDropEvent: dropEvent,
-    onSelectPayday: () => {}, onLongPressDay: longPressDay,
+    onSelectPayday: setPaydayTarget, onLongPressDay: longPressDay,
   });
 
   /** 予定をドラッグして日付で離した。移動するか、コピーするかを選んでもらう(よく使う予定は、いつもコピーして置く) */
@@ -232,7 +255,7 @@ export function RootView() {
       <div className="app-root" style={{ background: calendarBackground, paddingTop: "var(--safe-top)", paddingLeft: "var(--safe-left)", paddingRight: "var(--safe-right)" }}>
         <header style={{ padding: "8px 12px", display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <IconButton label="メニュー" onClick={() => {}}><Menu size={22} /></IconButton>
+            <IconButton label="メニュー" onClick={() => { closeDaySheet(); setShowDrawer(true); }}><Menu size={22} /></IconButton>
             <span style={{ flex: 1 }} />
             <IconButton label="前へ" onClick={() => setPagerCommand({ direction: -1, id: Date.now() })}><ChevronLeft size={20} color="var(--accent)" /></IconButton>
             <span style={{ fontSize: 17, fontWeight: 700, whiteSpace: "nowrap" }}>{title}</span>
@@ -254,8 +277,8 @@ export function RootView() {
             >
               週計
             </button>
-            <IconButton label="職場フィルタ" onClick={() => {}}>
-              <span style={{ width: 22, height: 22, borderRadius: "50%", border: "1.6px solid var(--label)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <IconButton label="職場フィルタ" onClick={() => closingDaySheet(() => setShowFilter(true))}>
+              <span style={{ width: 22, height: 22, borderRadius: "50%", border: `1.6px solid ${store.isFiltering ? "var(--accent)" : "var(--label)"}`, background: store.isFiltering ? "var(--accent)" : "transparent", color: store.isFiltering ? "var(--on-accent)" : "var(--label)", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <ListFilter size={13} />
               </span>
             </IconButton>
@@ -284,7 +307,7 @@ export function RootView() {
           onClose={closeDaySheet}
           canAdd
           sharedOpen={false}
-          onSelectPayday={() => {}}
+          onSelectPayday={(d) => window.setTimeout(() => setPaydayTarget(d), 350)}
           onAdd={(d) => { setSelectedDate(d); setEditing({ event: newEvent(d), isNew: true }); }}
           onEditEvent={edit}
           onAddTask={() => {}}
@@ -302,6 +325,18 @@ export function RootView() {
             <EventEditor key={editing.event.id} original={editing.event} isNew={editing.isNew} favoriteMode={editing.favorite} />
           )}
         </Sheet>
+        <PaydaySheet date={paydayTarget} onClose={() => setPaydayTarget(null)} />
+        <FilterSheet open={showFilter} onClose={() => setShowFilter(false)} />
+        <WorkplaceManageSheet open={showWorkplaces} onClose={() => setShowWorkplaces(false)} />
+        <SettingsSheet open={showSettings} onClose={() => setShowSettings(false)} />
+        <Drawer open={showDrawer} onClose={closeDrawer} rows={
+          <>
+            <DrawerRow title="自分のカレンダー" icon={drawerIcons.calendar} selected onClick={() => closeDrawer()} />
+            <DrawerDivider />
+            <DrawerRow title="職場の管理" icon={drawerIcons.briefcase} onClick={() => closeDrawer(() => setShowWorkplaces(true))} />
+            <DrawerRow title="設定" icon={drawerIcons.settings} onClick={() => closeDrawer(() => setShowSettings(true))} />
+          </>
+        } />
         {addMenuOpen && (
           <AddMenu title={selectedDate ? `${Rules.ymd(selectedDate).month}月${Rules.ymd(selectedDate).day}日に予定追加` : "予定追加"}
             onClose={() => setAddMenuOpen(false)} onAddEvent={() => { setAddMenuOpen(false); addFromHeader(); }} />
