@@ -10,6 +10,11 @@ import { AuthService } from "./sync/authService";
 import { firebase } from "./sync/firebase";
 import { FirestoreBacking } from "./sync/firestoreBacking";
 import { ProfileSettings } from "./sync/profileSettings";
+import { CalendarService, type CalendarBacking } from "./sync/calendarService";
+import { FirestoreCalendars, FirestoreSharedAnniversaries, FirestoreSharedEvents } from "./sync/firestoreCalendars";
+import type { SharedEventsBacking } from "./sync/sharedEvent";
+import { SharedPublisher } from "./sync/sharedPublisher";
+import { SharedViewState } from "./sync/sharedViewState";
 import { syncedPrefKeys } from "./core/syncedPrefs";
 import type { Fetched, RemoteDocs } from "./sync/remoteDocs";
 import "./styles/base.css";
@@ -28,6 +33,17 @@ const noBacking: RemoteDocs = {
   waitForPendingWrites: async () => true,
 };
 
+/** Firebase の設定が無いときの共有カレンダー(ログインできないので、呼ばれても失敗するだけ) */
+const unavailable = () => Promise.reject(new Error("unavailable"));
+const noCalendars: CalendarBacking = {
+  create: unavailable, joined: unavailable, preview: unavailable, join: unavailable, currentInvite: unavailable, leave: unavailable,
+  reissueInvite: unavailable, deleteCalendar: unavailable, members: unavailable, setStatus: unavailable, removeMember: unavailable,
+  listenMyStatus: () => () => {}, updateMine: unavailable, updateCalendar: unavailable,
+};
+const noSharedEvents: SharedEventsBacking = {
+  fetch: unavailable, listen: () => () => {}, set: unavailable, delete: unavailable, mineIds: unavailable,
+};
+
 /** 起動: 端末の保存を読み込んでから、iOS の ShiftApp と同じ順に入れ物を作る */
 async function start() {
   await loadDefaults();
@@ -40,7 +56,21 @@ async function start() {
   const sync = new AccountSync(store, fb ? new FirestoreBacking(fb.db) : noBacking, new SyncStatus(defaults), defaults);
   const auth = new AuthService(fb?.auth ?? null);
   const profile = new ProfileSettings(defaults);
-  store.onLocalChange = () => sync.localChanged();
+  const calendars = new CalendarService(fb ? new FirestoreCalendars(fb.db) : noCalendars, defaults);
+  const eventsBacking = fb ? new FirestoreSharedEvents(fb.db) : noSharedEvents;
+  const publisher = new SharedPublisher(eventsBacking, store, () => calendars.calendars, () => calendars.myUid);
+  const sharedView = new SharedViewState(eventsBacking, calendars, defaults);
+  if (fb) sharedView.anniversaryBacking = new FirestoreSharedAnniversaries(fb.db);
+  sharedView.attach(store);
+  calendars.onChange = () => {
+    publisher.schedule();
+    sharedView.syncOverlay();
+  };
+  calendars.onInfoChange = (c) => sharedView.calendarInfoChanged(c);
+  store.onLocalChange = () => {
+    sync.localChanged();
+    publisher.schedule();
+  };
   // 端末の設定(表示・給料など)を変えたら、アカウントにも送る
   defaults.subscribe((k) => { if (syncedPrefKeys.includes(k)) sync.localChanged(); });
   // ログインしている間だけ同期する。ログアウトや別のアカウントへの切り替えでやり直す
@@ -50,20 +80,31 @@ async function start() {
     store.editorName = profile.displayName(auth.account);
     if (uid === currentUid) return;
     currentUid = uid;
-    if (uid) void sync.start(uid);
-    else sync.stop();
+    if (uid) {
+      void calendars.start(uid);
+      void sync.start(uid);
+    } else {
+      sync.stop();
+      sharedView.close();
+      calendars.stop();
+    }
   });
   profile.subscribe(() => (store.editorName = profile.displayName(auth.account)));
   // アプリに戻ってきたとき、最初の取り込みが済んでいなければやり直す
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") sync.retryIfNeeded();
+    if (document.visibilityState !== "visible") return;
+    sync.retryIfNeeded();
+    // 承認や参加者の変更など、閉じている間に変わった参加の状態を取り直す
+    void calendars.refresh();
+    publisher.schedule();
+    if (sharedView.isOpen) void sharedView.refresh();
   });
   const holidays = new Holidays(defaults);
   // 開発中だけ、画面の確認用に入れ物を触れるようにする(本番のビルドには入らない)
-  if (import.meta.env.DEV) Object.assign(window, { __shift: { store, defaults } });
+  if (import.meta.env.DEV) Object.assign(window, { __shift: { store, defaults, calendars, sharedView } });
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <AppProvider env={{ store, holidays, defaults, auth, sync, profile }}>
+      <AppProvider env={{ store, holidays, defaults, auth, sync, profile, calendars, sharedView, publisher }}>
         <App />
       </AppProvider>
     </StrictMode>,

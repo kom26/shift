@@ -5,6 +5,9 @@ import type { Store } from "../core/store";
 import type { Defaults } from "../platform/defaults";
 import type { AccountSync } from "../sync/accountSync";
 import type { AuthService } from "../sync/authService";
+import type { CalendarService } from "../sync/calendarService";
+import type { SharedPublisher } from "../sync/sharedPublisher";
+import type { SharedViewState } from "../sync/sharedViewState";
 import type { ProfileSettings } from "../sync/profileSettings";
 
 /** アプリ全体で使うもの(iOS の @Environment に入れていたもの) */
@@ -15,6 +18,9 @@ export interface AppEnv {
   auth: AuthService;
   sync: AccountSync;
   profile: ProfileSettings;
+  calendars: CalendarService;
+  sharedView: SharedViewState;
+  publisher: SharedPublisher;
 }
 
 const AppContext = createContext<AppEnv | null>(null);
