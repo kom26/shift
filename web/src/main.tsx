@@ -53,14 +53,17 @@ async function start() {
   store.seedDefaultLabelsIfNeeded();
   store.migrateTitleWorkplacesIfNeeded();
   const fb = firebase();
+  // 開発中だけ: ?mock で、Firebase なしの共有カレンダーの見本を使う(本番のビルドには入らない)
+  const mock = import.meta.env.DEV && new URLSearchParams(location.search).has("mock") ? (await import("./dev/mockShared")).makeMock() : null;
   const sync = new AccountSync(store, fb ? new FirestoreBacking(fb.db) : noBacking, new SyncStatus(defaults), defaults);
   const auth = new AuthService(fb?.auth ?? null);
   const profile = new ProfileSettings(defaults);
-  const calendars = new CalendarService(fb ? new FirestoreCalendars(fb.db) : noCalendars, defaults);
-  const eventsBacking = fb ? new FirestoreSharedEvents(fb.db) : noSharedEvents;
+  const calendars = new CalendarService(mock?.calendars ?? (fb ? new FirestoreCalendars(fb.db) : noCalendars), defaults);
+  const eventsBacking = mock?.events ?? (fb ? new FirestoreSharedEvents(fb.db) : noSharedEvents);
   const publisher = new SharedPublisher(eventsBacking, store, () => calendars.calendars, () => calendars.myUid);
   const sharedView = new SharedViewState(eventsBacking, calendars, defaults);
-  if (fb) sharedView.anniversaryBacking = new FirestoreSharedAnniversaries(fb.db);
+  if (mock) sharedView.anniversaryBacking = mock.anniversaries;
+  else if (fb) sharedView.anniversaryBacking = new FirestoreSharedAnniversaries(fb.db);
   sharedView.attach(store);
   calendars.onChange = () => {
     publisher.schedule();
@@ -90,6 +93,7 @@ async function start() {
     }
   });
   profile.subscribe(() => (store.editorName = profile.displayName(auth.account)));
+  if (mock) mock.signIn(auth);
   // アプリに戻ってきたとき、最初の取り込みが済んでいなければやり直す
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;

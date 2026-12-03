@@ -168,6 +168,17 @@
 - [x] 段階 3 から前倒し: 未配置エリア(よく使う予定・未配置・労働時間と給料。スタンプ・回収・並べ替え・削除エリア)
 - [ ] Task 17: 実機での確認と公開(設定値が届いてから)
 
+### 段階 2(共有カレンダー)
+
+- [x] `sync/calendarService.ts`(一覧・作成・参加・招待・承認・退出・削除・お知らせ)、`sync/sharedEvent.ts`・`sync/sharedPublisher.ts`(自動・手動の共有)、`sync/sharedViewState.ts`(開く・重ねる・色・表記・見え方・共有の誕生日・背景)、`core/overnightDisplay.ts`。テストは `CalendarServiceTests`・`SharedEventsTests`・`OvernightDisplayTests` を移した(合わせて 377 件)
+- [x] Firestore 側: `sync/firestoreCalendars.ts`(カレンダー・共有の予定・共有の誕生日と背景)。起動時のつなぎ込みは `main.tsx`
+- [x] 画面: 作成・参加・設定(招待の QR・参加者・アバター・共有のしかた・共有する項目・退出と削除)、手動共有の確認、自分だけの見え方、参加者ごとの色、予定の色・表示、共有の誕生日・記念日、共有の予定の編集と詳細、保存先の切り替え(EventEditorFlow)、名前とアバター(写真の切り取り)・誕生日、アカウント削除での退会・削除
+- [x] RootView: ドロワーの共有カレンダー、帯、手動共有の帯、⊕ と設定ボタン、ドラッグ、予定一覧のアバター、絞り込みの重ねる表示、未配置エリア、招待リンク(`/?join=`)
+- [x] 段階 3 から前倒し: 記念日・誕生日の一覧・詳細・編集(共有の誕生日の編集に使うため)
+- 共有の予定に付けた画像のクラウドへの送受信(AttachmentCloud)は段階 3、共有の予定の通知(SharedReminders)は段階 4
+
+画面の見本: 開発サーバーで `http://localhost:5199/?mock` を開くと、Firebase なしで、ログイン済み・共有カレンダー 2 つの見本になる(`src/dev/mockShared.ts`。本番のビルドには入らない)
+
 確認のしかた: `cd web && npx vite --port 5199` → `node scripts/shot.mjs http://localhost:5199/ <png> light "$(cat scripts/seed.js)"`(Chrome で 412×915 のスクリーンショット。`scripts/seed.js` は試しの予定を入れる)
 
 ## 仕様が変わる点(ここまでで分かったもの)
@@ -179,14 +190,20 @@
 - アラーム: 月・週表示のベルと、予定一覧のアラームのチップは出さない(iPhone のアラームの記録は、同期で消さずに持ち回る)
 - 日付の選択: iOS の小さなカレンダーの代わりに、Android の日付の画面(ネイティブ)を開く
 - メニューで選ぶ行(締め日など): iOS のメニューの代わりに、Android の選択の画面(ネイティブ)を開く
+- 共有カレンダーのアイコン: 保存する名前は iPhone と同じ SF Symbols の名前のまま。画面では近い Lucide の絵を出す
+- 招待の QR の長押し: iOS のメニューの代わりに、下から出る選択。「画像を保存」は写真アプリではなく、PNG のダウンロード
+- 招待リンクを送る: Android の共有の画面。共有の画面が無いブラウザでは、リンクをコピーする
+- 写真の選択: iOS の写真の選択の代わりに、Android の写真・ファイルの選択。範囲合わせは、ピンチ・2 本指の回転・ドラッグ(パソコンはホイールで拡大)
+- アイコンを選ぶ吹き出し: iOS の popover と同じ形の吹き出しを Web で作った
+- 招待リンク(`/join/<コード>`)の案内ページ: iPhone・iPad 以外(Android・パソコン)で開いたら、Web 版(`/?join=<コード>`)へ移る。iPhone・iPad は今までどおり
 
 ## 次にやること(段階 2 以降)
 
-- 段階 2: 共有カレンダー一式(CalendarService・SharedEvents・招待と QR・参加・承認・重ねる表示・参加者ごとの色・共有の誕生日・プロフィールのアバター編集・EventEditorFlow の保存先の切り替え)
-- 段階 3: ラベルの管理(LabelManageView・LabelEventsView)、タスク(TaskEditor・TaskManageView)、記念日の一覧と詳細、スクショ読み取り、LINE 取り込み、写真のアルバムとクラウドの送受信(AttachmentCloud)、アップデートのお知らせ、古い Web 版からの読み込み
+- 段階 3: ラベルの管理(LabelManageView・LabelEventsView)、タスク(TaskEditor・TaskManageView)、スクショ読み取り、LINE 取り込み、写真のアルバムとクラウドの送受信(AttachmentCloud)、アップデートのお知らせ、古い Web 版からの読み込み
 - 段階 4: 通知(Web Push)
 - 細かい直し: 並べ替えのできる一覧で、行の区切り線が 1 本出ていない
 
 ## 要確認(実機・設定値が届いてから)
 
+- 共有カレンダーを iPhone と Web で行き来できるか(作成・参加・承認・予定の共有・重ねる表示)。Firestore のセキュリティルールが Web からの書き込みも通すか
 - iPhone が Firestore に書いた payload の文字列と、Web(swiftJSON)の書き方が 1 文字ずつ一致するか。違うと、端末どうしで同じ予定を送り合う

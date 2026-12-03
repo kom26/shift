@@ -9,9 +9,12 @@ page.on("pageerror", (e) => logs.push("pageerror: " + e.message));
 await page.goto(url, { waitUntil: "networkidle" });
 if (action) await page.evaluate(action);
 await page.waitForTimeout(300);
-// 画面の座標(CSS px)をタップする。[[x, y], ...]
-for (const [x, y] of JSON.parse(taps)) {
-  await page.mouse.click(x, y);
+// 画面の座標(CSS px)をタップする。[[x, y], ...]。[x, y, dy] は、その場所でスクロール(dy px)
+for (const [x, y, dy] of JSON.parse(taps)) {
+  if (dy !== undefined) {
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, dy);
+  } else await page.mouse.click(x, y);
   await page.waitForTimeout(450);
 }
 await page.waitForTimeout(1500);
