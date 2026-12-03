@@ -3,12 +3,18 @@ import type { Holidays } from "../core/holidays";
 import type { Observable } from "../core/observable";
 import type { Store } from "../core/store";
 import type { Defaults } from "../platform/defaults";
+import type { AccountSync } from "../sync/accountSync";
+import type { AuthService } from "../sync/authService";
+import type { ProfileSettings } from "../sync/profileSettings";
 
 /** アプリ全体で使うもの(iOS の @Environment に入れていたもの) */
 export interface AppEnv {
   store: Store;
   holidays: Holidays;
   defaults: Defaults;
+  auth: AuthService;
+  sync: AccountSync;
+  profile: ProfileSettings;
 }
 
 const AppContext = createContext<AppEnv | null>(null);

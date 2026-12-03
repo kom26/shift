@@ -19,6 +19,8 @@ import { EventEditor } from "./editor/EventEditor";
 import { AddMenu } from "./AddMenu";
 import { Drawer, DrawerDivider, DrawerRow, drawerIcons } from "./Drawer";
 import { SettingsSheet } from "./sidebar/SettingsView";
+import { AccountSection } from "./sidebar/AccountSection";
+import { RestoringOverlay } from "./RestoringOverlay";
 import { WorkplaceManageSheet } from "./sidebar/WorkplaceManageView";
 import { FilterSheet } from "./sidebar/FilterSheet";
 import { PaydaySheet } from "./sidebar/PaydaySheet";
@@ -32,8 +34,9 @@ export type CalendarMode = "week" | "month";
 /** アプリの外枠(RootView.swift)。ヘッダー・カレンダー・未配置エリアと、各画面の出入り口 */
 export function RootView() {
   const store = useStore();
-  const { holidays } = useApp();
+  const { holidays, auth } = useApp();
   useObserve(holidays);
+  useObserve(auth);
   const scheme = useScheme();
   const [mode, setMode] = usePref<CalendarMode>("mode", "month");
   const [startMonday] = usePref("startMonday", false);
@@ -328,10 +331,14 @@ export function RootView() {
         <PaydaySheet date={paydayTarget} onClose={() => setPaydayTarget(null)} />
         <FilterSheet open={showFilter} onClose={() => setShowFilter(false)} />
         <WorkplaceManageSheet open={showWorkplaces} onClose={() => setShowWorkplaces(false)} />
-        <SettingsSheet open={showSettings} onClose={() => setShowSettings(false)} />
+        <SettingsSheet open={showSettings} onClose={() => setShowSettings(false)} account={<AccountSection />} />
         <Drawer open={showDrawer} onClose={closeDrawer} rows={
           <>
             <DrawerRow title="自分のカレンダー" icon={drawerIcons.calendar} selected onClick={() => closeDrawer()} />
+            {/* 共有カレンダーの一覧は、段階 2 で足す。ログインしていなければ、アカウント登録への入り口 */}
+            {auth.available && !auth.account && (
+              <DrawerRow title="アカウント登録かログインして共有カレンダーを使う" icon={drawerIcons.signup} onClick={() => closeDrawer(() => setShowSettings(true))} />
+            )}
             <DrawerDivider />
             <DrawerRow title="職場の管理" icon={drawerIcons.briefcase} onClick={() => closeDrawer(() => setShowWorkplaces(true))} />
             <DrawerRow title="設定" icon={drawerIcons.settings} onClick={() => closeDrawer(() => setShowSettings(true))} />
@@ -346,6 +353,7 @@ export function RootView() {
             onCancel={() => { setDropChoice(null); drag.setPending(null, null); }} />
         )}
         <DragLayer />
+        <RestoringOverlay />
       </div>
     </CalendarEnvProvider>
   );
