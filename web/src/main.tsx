@@ -18,6 +18,8 @@ async function start() {
   store.seedDefaultLabelsIfNeeded();
   store.migrateTitleWorkplacesIfNeeded();
   const holidays = new Holidays(defaults);
+  // 開発中だけ、画面の確認用に入れ物を触れるようにする(本番のビルドには入らない)
+  if (import.meta.env.DEV) Object.assign(window, { __shift: { store, defaults } });
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <AppProvider env={{ store, holidays, defaults }}>

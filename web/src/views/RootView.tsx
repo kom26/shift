@@ -10,6 +10,7 @@ import { useScheme } from "./appearance";
 import { backgroundColor, personalBackgroundKey } from "./calendarBackground";
 import { CalendarEnvProvider } from "./calendar/calendarEnv";
 import { Divider, MonthView, type CalendarPageProps } from "./calendar/MonthView";
+import { WeekView } from "./calendar/WeekView";
 import { useSize } from "./common/hooks";
 import { TwoWayPicker } from "./common/TwoWayPicker";
 import { PagerView, type PagerCommand } from "./PagerView";
@@ -115,7 +116,7 @@ export function RootView() {
     onSelectPayday: () => {}, onLongPressDay: () => {},
   });
 
-  const page = (k: number) => <MonthView {...pageProps(k)} />;
+  const page = (k: number) => (mode === "month" ? <MonthView {...pageProps(k)} /> : <WeekView {...pageProps(k)} />);
 
   const [bodyRef, bodySize] = useSize<HTMLDivElement>();
 
