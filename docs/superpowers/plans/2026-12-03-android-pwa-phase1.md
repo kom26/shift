@@ -148,3 +148,26 @@
 
 - [ ] `npm run build` → `firebase emulators:start --only hosting` か `vite preview` で、オフラインで開けること、ホームに追加できること(Lighthouse の PWA 項目)を確かめる
 - [ ] 「仕様が変わる点」の一覧を更新し、ユーザーに報告する。公開は聞いてから
+
+---
+
+## 進み具合(2026-12-03 時点)
+
+- [x] Task 1: web/ の土台と PWA の外側(manifest・Service Worker・フォント・アイコン・セーフエリア・iOS の色)。Hosting の公開元は `web/dist`。招待リンク用の `.well-known` と `/join/` は `web/public` へ
+- [x] Task 2〜7: Core をすべて TypeScript に移し、`ios/ShiftTests` のうち Core の分を Vitest に移した(288 件)。Store は `core/store.ts` と `core/storeExtensions.ts`(iOS の extension の分)。端末の保存は `platform/defaults.ts`(IndexedDB。同期的に読み書きできる)
+- [x] 画面の土台: `state/app.tsx`(useStore・usePref = @AppStorage)、`state/drag.tsx`(長押しドラッグ)、`views/theme.ts`、`views/appearance.ts`、`views/appFont.ts`、`views/common/*`(Sheet・NavStack・Form・SwipeRow・TwoWayPicker・icons・hooks)
+- [x] Task 9: 月表示(`views/calendar/MonthView.tsx`・`EventBar.tsx`)
+- [x] Task 10: 週表示(`views/calendar/WeekView.tsx`)
+- [ ] Task 8: RootView の残り(ドロワー・⊕ のメニュー・移動/コピーのメニュー・スタンプ・トースト・各シートの出入り口)。いまは最初の形だけ
+- [ ] Task 11: DaySheet(Sheet・Form・SwipeRow はできている)
+- [ ] Task 12〜17
+
+確認のしかた: `cd web && npx vite --port 5199` → `node scripts/shot.mjs http://localhost:5199/ <png> light "$(cat scripts/seed.js)"`(Chrome で 412×915 のスクリーンショット。`scripts/seed.js` は試しの予定を入れる)
+
+## 仕様が変わる点(ここまでで分かったもの)
+
+- アイコン: SF Symbols は Web で使えないので、形の近い Lucide に置き換え
+- 予定バーのフォント: 端末のフォント(ヒラギノ・游ゴシック)が Android に無いので、近いフォント(Noto Sans JP・Kosugi Maru・Noto Serif JP・BIZ UDPGothic)を、選んだときだけ Google Fonts から読み込む
+- 画面の文字: iOS のシステムフォント(SF・ヒラギノ)ではなく、端末のフォント(Android は Roboto・Noto Sans CJK)
+- 触覚フィードバック: 振動(Vibration API)で代える
+- アラーム: 月・週表示のベルと、予定一覧のアラームのチップは出さない(iPhone のアラームの記録は、同期で消さずに持ち回る)
