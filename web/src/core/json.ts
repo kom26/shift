@@ -56,3 +56,33 @@ export function roundHalfAway(x: number): number {
 export function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
+
+/** Swift の Decodable が失敗したときに当たる(必須の項目が無い・型が違う) */
+export class DecodeError extends Error {}
+
+/** 必須の項目(Swift の decode)。無い・型が違うときは DecodeError */
+export function req<T>(v: T | undefined, name: string): T {
+  if (v === undefined) throw new DecodeError(`missing ${name}`);
+  return v;
+}
+
+/** 配列を 1 つずつ読む。1 つでも読めなければ全体が読めない(Swift の [T] の decode と同じ) */
+export function decodeList<T>(raw: unknown, one: (x: unknown) => T): T[] {
+  if (!Array.isArray(raw)) throw new DecodeError("not an array");
+  return raw.map(one);
+}
+
+/** 読めなければ undefined(Swift の try?) */
+export function tryDecode<T>(f: () => T): T | undefined {
+  try {
+    return f();
+  } catch (e) {
+    if (e instanceof DecodeError) return undefined;
+    throw e;
+  }
+}
+
+/** Swift の Int 配列 */
+export function intArray(v: unknown): number[] | undefined {
+  return Array.isArray(v) && v.every((x) => typeof x === "number" && Number.isInteger(x)) ? (v as number[]) : undefined;
+}
