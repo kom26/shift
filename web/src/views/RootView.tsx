@@ -29,6 +29,7 @@ import { AnniversaryDetailSheet, AnniversaryListView } from "./sidebar/Anniversa
 import { RestoringOverlay } from "./RestoringOverlay";
 import { FirstTutorialView } from "./tutorial/FirstTutorialView";
 import { FirstTutorial } from "./tutorial/firstTutorial";
+import { LabelManageSheet } from "./sidebar/LabelViews";
 import { WorkplaceManageSheet } from "./sidebar/WorkplaceManageView";
 import { FilterSheet } from "./sidebar/FilterSheet";
 import { PaydaySheet } from "./sidebar/PaydaySheet";
@@ -85,6 +86,7 @@ export function RootView() {
   const [showDrawer, setShowDrawer] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showWorkplaces, setShowWorkplaces] = useState(false);
+  const [showLabels, setShowLabels] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
   const [showCreateCalendar, setShowCreateCalendar] = useState(false);
   /** 参加の確認。招待コードを持たせて開く */
@@ -691,6 +693,7 @@ export function RootView() {
         <PaydaySheet date={paydayTarget} onClose={() => setPaydayTarget(null)} />
         <FilterSheet open={showFilter} onClose={() => setShowFilter(false)} />
         <WorkplaceManageSheet open={showWorkplaces} onClose={() => setShowWorkplaces(false)} />
+        <LabelManageSheet open={showLabels} onClose={() => setShowLabels(false)} />
         <SettingsSheet open={showSettings} onClose={() => setShowSettings(false)} account={<AccountSection />} anniversaries={() => <AnniversaryListView />} />
         <CalendarCreateSheet open={showCreateCalendar} onClose={() => setShowCreateCalendar(false)} />
         <CalendarJoinSheet code={joinTarget} onClose={() => {
@@ -751,6 +754,7 @@ export function RootView() {
             )}
             <DrawerDivider />
             <DrawerRow title="職場の管理" icon={drawerIcons.briefcase} onClick={() => closeDrawer(() => setShowWorkplaces(true))} />
+            <DrawerRow title="ラベルの管理" icon={drawerIcons.tag} onClick={() => closeDrawer(() => setShowLabels(true))} />
             <DrawerRow title="設定" icon={drawerIcons.settings} onClick={() => closeDrawer(() => setShowSettings(true))} />
           </>
         } />

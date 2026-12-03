@@ -1,4 +1,4 @@
-import { Briefcase, CalendarDays, Check, Settings, UserPlus } from "lucide-react";
+import { Briefcase, CalendarDays, Check, ListChecks, Settings, Tag, UserPlus } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** 左上のメニューから開く(RootView の drawer)。カレンダーの切り替えと、職場・設定への入り口 */
@@ -48,6 +48,8 @@ export function DrawerRow({ title, icon, caption, selected, onClick }: { title: 
 export const drawerIcons = {
   calendar: <CalendarDays size={22} />,
   briefcase: <Briefcase size={21} />,
+  tag: <Tag size={21} />,
+  checklist: <ListChecks size={21} />,
   settings: <Settings size={21} />,
   signup: <UserPlus size={21} />,
 };
