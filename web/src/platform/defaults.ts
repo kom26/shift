@@ -10,20 +10,33 @@ export interface Defaults {
   set(key: string, value: unknown): void;
   remove(key: string): void;
   keys(): string[];
+  /** 値が変わったら呼ぶ(@AppStorage の画面の更新に使う)。戻り値で止める */
+  subscribe(fn: (key: string) => void): () => void;
 }
 
 /** テストや、使い捨ての入れ物に使う(どこにも残さない) */
 export class MemoryDefaults implements Defaults {
   protected map = new Map<string, unknown>();
+  private listeners = new Set<(key: string) => void>();
   get<T>(key: string): T | undefined {
     return this.map.get(key) as T | undefined;
   }
   set(key: string, value: unknown): void {
-    if (value === undefined) this.remove(key);
-    else this.map.set(key, value);
+    if (value === undefined) return this.remove(key);
+    this.map.set(key, value);
+    this.changed(key);
   }
   remove(key: string): void {
+    if (!this.map.has(key)) return;
     this.map.delete(key);
+    this.changed(key);
+  }
+  subscribe(fn: (key: string) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+  protected changed(key: string): void {
+    for (const fn of [...this.listeners]) fn(key);
   }
   keys(): string[] {
     return [...this.map.keys()];
@@ -40,12 +53,11 @@ class PersistentDefaults extends MemoryDefaults {
     for (const [k, v] of await entries(this.store)) this.map.set(String(k), v);
   }
   override set(key: string, value: unknown): void {
-    if (value === undefined) return this.remove(key);
-    this.map.set(key, value);
-    void set(key, value, this.store);
+    super.set(key, value);
+    if (value !== undefined) void set(key, value, this.store);
   }
   override remove(key: string): void {
-    this.map.delete(key);
+    super.remove(key);
     void del(key, this.store);
   }
 }
