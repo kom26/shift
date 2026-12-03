@@ -1,0 +1,186 @@
+/*
+ * アプリ全体の土台。iOS のシステム色(systemBackground など)を CSS 変数にして、
+ * ライト・ダークは <html data-scheme="light|dark"> で切り替える(設定の「外観」。Appearance.ts が付ける)
+ */
+
+@font-face {
+  font-family: "ZenMaruGothic";
+  src: url("/fonts/ZenMaruGothic-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ZenMaruGothic";
+  src: url("/fonts/ZenMaruGothic-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ZenMaruGothic";
+  src: url("/fonts/ZenMaruGothic-Bold.ttf") format("truetype");
+  font-weight: 600 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  /* iOS のシステム色(ライト) */
+  --system-background: #ffffff;
+  --secondary-system-background: #f2f2f7;
+  --tertiary-system-background: #ffffff;
+  --system-grouped-background: #f2f2f7;
+  --secondary-system-grouped-background: #ffffff;
+  --tertiary-system-grouped-background: #f2f2f7;
+  --label: #000000;
+  --secondary-label: rgba(60, 60, 67, 0.6);
+  --tertiary-label: rgba(60, 60, 67, 0.3);
+  --quaternary-label: rgba(60, 60, 67, 0.18);
+  --separator: rgba(60, 60, 67, 0.29);
+  --opaque-separator: #c6c6c8;
+  --system-fill: rgba(120, 120, 128, 0.2);
+  --secondary-system-fill: rgba(120, 120, 128, 0.16);
+  --tertiary-system-fill: rgba(118, 118, 128, 0.12);
+  --quaternary-system-fill: rgba(116, 116, 128, 0.08);
+  --system-gray: #8e8e93;
+  --system-gray2: #aeaeb2;
+  --system-gray3: #c7c7cc;
+  --system-gray4: #d1d1d6;
+  --system-gray5: #e5e5ea;
+  --system-gray6: #f2f2f7;
+  --system-red: #ff3b30;
+  --system-orange: #ff9500;
+  --system-green: #34c759;
+  --system-blue: #007aff;
+
+  /* アプリの色(Theme.swift) */
+  --accent: #7a62d9;
+  --accent-soft: #efe9fd;
+  --on-accent: #ffffff;
+  --week-fill: #fde9f1;
+  --week-text: #c04a7c;
+  --month-fill: #efe9fd;
+  --month-text: #6a54c8;
+  --delta-up: #2c8a73;
+  --delta-down: #d9695f;
+  --pay-fill: #fdf3d8;
+  --pay-text: #9a7000;
+  --alarm: #e8890c;
+  --task-start: #5b8def;
+  --task-due: #ec6a6a;
+  --saturday: #3b82f6;
+  --sunday: #ef4444;
+  /* 予定バーの薄塗りの濃さ(EventColor.fill) */
+  --event-fill-alpha: 0.3;
+
+  /* セーフエリア(端末の切り欠き・ナビゲーションバーの分) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  /* 予定バーの文字(設定で変えられる。AppFont.ts が上書きする) */
+  --bar-font: "ZenMaruGothic", system-ui, sans-serif;
+  /* 画面の文字(iOS の .system に当たるもの) */
+  --app-font: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", sans-serif;
+}
+
+:root[data-scheme="dark"] {
+  color-scheme: dark;
+  --system-background: #000000;
+  --secondary-system-background: #1c1c1e;
+  --tertiary-system-background: #2c2c2e;
+  --system-grouped-background: #000000;
+  --secondary-system-grouped-background: #1c1c1e;
+  --tertiary-system-grouped-background: #2c2c2e;
+  --label: #ffffff;
+  --secondary-label: rgba(235, 235, 245, 0.6);
+  --tertiary-label: rgba(235, 235, 245, 0.3);
+  --quaternary-label: rgba(235, 235, 245, 0.16);
+  --separator: rgba(84, 84, 88, 0.6);
+  --opaque-separator: #38383a;
+  --system-fill: rgba(120, 120, 128, 0.36);
+  --secondary-system-fill: rgba(120, 120, 128, 0.32);
+  --tertiary-system-fill: rgba(118, 118, 128, 0.24);
+  --quaternary-system-fill: rgba(118, 118, 128, 0.18);
+  --system-gray: #8e8e93;
+  --system-gray2: #636366;
+  --system-gray3: #48484a;
+  --system-gray4: #3a3a3c;
+  --system-gray5: #2c2c2e;
+  --system-gray6: #1c1c1e;
+  --system-red: #ff453a;
+  --system-orange: #ff9f0a;
+  --system-green: #30d158;
+  --system-blue: #0a84ff;
+
+  --accent: #b9a6f2;
+  --accent-soft: #2a2540;
+  --on-accent: #1f1a33;
+  --week-fill: #3a2230;
+  --week-text: #f2a6c8;
+  --month-fill: #2a2540;
+  --month-text: #c9bbf6;
+  --delta-up: #8fd9c3;
+  --delta-down: #f19a9a;
+  --pay-fill: #3a3320;
+  --pay-text: #f7d77b;
+  --alarm: #f2a64a;
+  --task-start: #80a9ff;
+  --task-due: #ff8e8e;
+  --event-fill-alpha: 0.22;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  /* 引っぱって再読み込み・端のバウンドをさせない(ネイティブアプリと同じ) */
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: var(--app-font);
+  font-size: 17px;
+  background: var(--system-background);
+  color: var(--label);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  /* 長押しで文字が選ばれたり、メニューが出たりしないように(予定の長押しドラッグに使う) */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.app-root {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
