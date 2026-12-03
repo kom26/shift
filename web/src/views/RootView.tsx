@@ -14,6 +14,10 @@ import { WeekView } from "./calendar/WeekView";
 import { useSize } from "./common/hooks";
 import { TwoWayPicker } from "./common/TwoWayPicker";
 import { PagerView, type PagerCommand } from "./PagerView";
+import type { Detent } from "./common/Sheet";
+import { DaySheet } from "./sidebar/DaySheet";
+import { DropChoiceMenu, type DropChoice } from "./DropChoiceMenu";
+import { barShowsTime } from "../core/shiftEvent";
 
 export type CalendarMode = "week" | "month";
 
@@ -35,6 +39,12 @@ export function RootView() {
   const selectTodayAfterMove = useRef(false);
   const [pagerCommand, setPagerCommand] = useState<PagerCommand | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  /** その日の予定一覧。日が変わっても、同じシートのまま中身だけ差し替える */
+  const [dayTarget, setDayTarget] = useState<string | null>(null);
+  /** 予定一覧の高さ。開くときは半分(出しきれない日は、一覧の側で全画面に広げる)。日を移っても、そのまま */
+  const [dayDetent, setDayDetent] = useState<Detent>("medium");
+  /** 予定をドラッグして日付で離したときの「移動 / コピー」の選択 */
+  const [dropChoice, setDropChoice] = useState<DropChoice | null>(null);
 
   const calendarBackground = backgroundColor(calendarBackgroundKey, scheme);
 
@@ -53,7 +63,34 @@ export function RootView() {
     // 日付を選んだまま週表示にしたら、その日を含む週を出す
     if (next === "week" && selectedDate) setAnchor(selectedDate);
     setSelectedDate(null);
+    // 週表示にしたら、その日の予定一覧は閉じる
+    if (next === "week") closeDaySheet();
     setMode(next);
+  };
+
+  const closeDaySheet = () => {
+    setDayTarget(null);
+    setDayDetent("medium");
+  };
+
+  /**
+   * 予定一覧で、隣の日へ(左右のスワイプ)。一覧はそのまま中身を差し替え、カレンダーの選択もその日に移す。
+   * 見ている月(週表示では週)の外に出たら、カレンダーもその月(週)へ動かす
+   */
+  const stepDay = (delta: number) => {
+    if (!dayTarget) return;
+    const d = Rules.addDays(dayTarget, delta);
+    setDayTarget(d);
+    const outside = mode === "month"
+      ? d.slice(0, 7) !== anchor.slice(0, 7)
+      : Rules.weekStart(d, startMonday) !== Rules.weekStart(anchor, startMonday);
+    if (!outside) {
+      setSelectedDate(d);
+      return;
+    }
+    selectTodayAfterMove.current = false;
+    setAnchor(d);
+    setSelectedDate(d);
   };
 
   const goToday = () => {
@@ -83,8 +120,13 @@ export function RootView() {
 
   /** 日付セルのタップ: 選択。選択中の日をもう一度タップで一覧 */
   const tapDay = (date: string) => {
-    if (selectedDate === date) {
-      // 段階 1 の続きで、その日の予定一覧(DaySheet)を開く
+    if (dayTarget !== null) {
+      // 予定一覧を開いたまま別の日を選んだら、一覧もその日の中身に差し替える
+      setSelectedDate(date);
+      setDayTarget(date);
+      haptic("selection");
+    } else if (selectedDate === date) {
+      setDayTarget(date);
     } else {
       setSelectedDate(date);
       haptic("selection");
@@ -103,18 +145,51 @@ export function RootView() {
     anchor: mode === "month" ? Rules.addMonths(anchor, k) : Rules.addDays(anchor, 7 * k),
     startMonday, summaryOn, selectedDate,
     onSelectDay: tapDay, onSelectEvent: () => {}, onTapEvent: tapEvent,
-    onDropEvent: (id, date) => {
-      const ev = store.events.find((e) => e.id === id);
-      if (!ev) return;
-      if (!ev.placed) {
-        store.place(id, date);
-        haptic("medium");
-      } else if (ev.startDate !== date) {
-        drag.setPending(id, date);
-      }
-    },
+    onDropEvent: dropEvent,
     onSelectPayday: () => {}, onLongPressDay: () => {},
   });
+
+  /** 予定をドラッグして日付で離した。移動するか、コピーするかを選んでもらう(よく使う予定は、いつもコピーして置く) */
+  function dropEvent(id: string, date: string) {
+    // 開始・締切のタグ: 離した日に、その側だけを動かす(選択は出さない)
+    if (id.startsWith("task:")) {
+      const parts = id.split(":");
+      if (parts.length !== 3 || !store.task(parts[1])) return;
+      store.moveTask(parts[1], parts[2] === "start", date);
+      haptic("medium");
+      return;
+    }
+    if (store.isOverlay(id)) return;
+    if (id.startsWith("fav:")) {
+      store.stampCopy(id.slice(4), date);
+      haptic("medium");
+      return;
+    }
+    const event = store.events.find((e) => e.id === id);
+    if (!event) return;
+    // 未配置からは、選択を出さず、すぐ置く
+    if (!event.placed) {
+      store.place(id, date);
+      haptic("medium");
+      return;
+    }
+    // 元と同じ日に離したときは、何も出さずに取り消す
+    if (event.startDate === date) return;
+    setDropChoice({ eventId: id, date, rect: drag.dropRect });
+    drag.setPending(id, date);
+  }
+
+  const applyDrop = (copy: boolean) => {
+    const c = dropChoice;
+    if (!c) return;
+    setDropChoice(null);
+    // 選んだ時点で、薄い表示をすぐ解く
+    drag.setPending(null, null);
+    haptic("medium");
+    if (copy) store.copy(c.eventId, [c.date]);
+    else store.place(c.eventId, c.date);
+  };
+  void barShowsTime;
 
   const page = (k: number) => (mode === "month" ? <MonthView {...pageProps(k)} /> : <WeekView {...pageProps(k)} />);
 
@@ -169,6 +244,29 @@ export function RootView() {
           <div style={{ position: "fixed", top: "calc(var(--safe-top) + 60px)", left: "50%", transform: "translateX(-50%)", background: "rgb(0 0 0 / 0.8)", color: "#fff", fontSize: 13, fontWeight: 600, padding: "8px 14px", borderRadius: 999, pointerEvents: "none", whiteSpace: "pre-line", textAlign: "center" }}>
             {toast}
           </div>
+        )}
+        <DaySheet
+          open={dayTarget !== null}
+          date={dayTarget ?? selectedDate ?? Rules.today()}
+          onClose={closeDaySheet}
+          canAdd
+          sharedOpen={false}
+          onSelectPayday={() => {}}
+          onAdd={() => {}}
+          onEditEvent={() => {}}
+          onAddTask={() => {}}
+          onEditTask={() => {}}
+          onOpenAnniversary={() => {}}
+          onStep={stepDay}
+          detent={dayDetent}
+          onDetentChange={setDayDetent}
+          canDelete={(e) => !store.isOverlay(e.id)}
+          onDelete={(e) => store.delete(e.id)}
+          canDrag={(e) => !store.isOverlay(e.id)}
+        />
+        {dropChoice && (
+          <DropChoiceMenu choice={dropChoice} onMove={() => applyDrop(false)} onCopy={() => applyDrop(true)}
+            onCancel={() => { setDropChoice(null); drag.setPending(null, null); }} />
         )}
         <DragLayer />
       </div>
