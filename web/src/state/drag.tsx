@@ -168,6 +168,8 @@ export interface DragSourceOptions {
   disabled?: boolean;
   onLongPressDisabled?: () => void;
   onTap?: (e: React.PointerEvent) => void;
+  /** 長押しで持ち上げたが、動かさずに指を離した(iOS の長押しメニューの代わりに使う) */
+  onLongPressRelease?: () => void;
 }
 
 /**
@@ -227,7 +229,11 @@ export function useDragSource(opts: DragSourceOptions) {
     const s = state.current;
     if (!s) return;
     window.clearTimeout(s.timer);
-    if (s.lifted) drag.end({ x: e.clientX, y: e.clientY });
+    const still = Math.hypot(e.clientX - s.start.x, e.clientY - s.start.y) <= slop;
+    if (s.lifted && still && latest.current.onLongPressRelease) {
+      drag.clear();
+      latest.current.onLongPressRelease();
+    } else if (s.lifted) drag.end({ x: e.clientX, y: e.clientY });
     else if (!s.moved && !gesture.claimed) latest.current.onTap?.(e);
     state.current = null;
   };

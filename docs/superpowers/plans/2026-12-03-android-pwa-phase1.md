@@ -158,12 +158,15 @@
 - [x] 画面の土台: `state/app.tsx`(useStore・usePref = @AppStorage)、`state/drag.tsx`(長押しドラッグ)、`views/theme.ts`、`views/appearance.ts`、`views/appFont.ts`、`views/common/*`(Sheet・NavStack・Form・SwipeRow・TwoWayPicker・icons・hooks)
 - [x] Task 9: 月表示(`views/calendar/MonthView.tsx`・`EventBar.tsx`)
 - [x] Task 10: 週表示(`views/calendar/WeekView.tsx`)
-- [ ] Task 8: RootView の残り(ドロワー・⊕ のメニュー・移動/コピーのメニュー・スタンプ・トースト・各シートの出入り口)。いまは最初の形だけ
+- [x] Task 8: RootView(ドロワー・⊕ のメニュー・移動/コピー・スタンプ・各シートの出入り口)。共有カレンダー・タスク・AI 取り込みの入り口は、その画面を移すときに足す
 - [x] Task 11: DaySheet
 - [x] Task 12: 予定の編集(EventEditor)。通知の欄は段階 4、保存先の切り替え(EventEditorFlow)は段階 2
 - [x] Task 13: ドラッグでの移動・コピー(月・週・予定一覧の行から)
-- [~] Task 14: 職場の編集(WorkplaceEditor・WorkplacePages・WorkLabelSheet・LabelEditor)はできた。職場の管理・給料日の詳細・給与の基準・バーのフォント・背景は、これから
-- [ ] Task 15〜17
+- [x] Task 14: 職場の編集・管理、給料日の詳細、見込み給料の基準、バーの文字と太さ、背景、絞り込み
+- [x] Task 15: 設定・最初のチュートリアル
+- [x] Task 16: ログイン(Google・Apple)とアカウント同期(テスト 21 件)。Firebase の Web アプリの設定値待ち(.env.local)
+- [x] 段階 3 から前倒し: 未配置エリア(よく使う予定・未配置・労働時間と給料。スタンプ・回収・並べ替え・削除エリア)
+- [ ] Task 17: 実機での確認と公開(設定値が届いてから)
 
 確認のしかた: `cd web && npx vite --port 5199` → `node scripts/shot.mjs http://localhost:5199/ <png> light "$(cat scripts/seed.js)"`(Chrome で 412×915 のスクリーンショット。`scripts/seed.js` は試しの予定を入れる)
 
@@ -176,3 +179,14 @@
 - アラーム: 月・週表示のベルと、予定一覧のアラームのチップは出さない(iPhone のアラームの記録は、同期で消さずに持ち回る)
 - 日付の選択: iOS の小さなカレンダーの代わりに、Android の日付の画面(ネイティブ)を開く
 - メニューで選ぶ行(締め日など): iOS のメニューの代わりに、Android の選択の画面(ネイティブ)を開く
+
+## 次にやること(段階 2 以降)
+
+- 段階 2: 共有カレンダー一式(CalendarService・SharedEvents・招待と QR・参加・承認・重ねる表示・参加者ごとの色・共有の誕生日・プロフィールのアバター編集・EventEditorFlow の保存先の切り替え)
+- 段階 3: ラベルの管理(LabelManageView・LabelEventsView)、タスク(TaskEditor・TaskManageView)、記念日の一覧と詳細、スクショ読み取り、LINE 取り込み、写真のアルバムとクラウドの送受信(AttachmentCloud)、アップデートのお知らせ、古い Web 版からの読み込み
+- 段階 4: 通知(Web Push)
+- 細かい直し: 並べ替えのできる一覧で、行の区切り線が 1 本出ていない
+
+## 要確認(実機・設定値が届いてから)
+
+- iPhone が Firestore に書いた payload の文字列と、Web(swiftJSON)の書き方が 1 文字ずつ一致するか。違うと、端末どうしで同じ予定を送り合う

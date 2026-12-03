@@ -26,6 +26,7 @@ import { FirstTutorial } from "./tutorial/firstTutorial";
 import { WorkplaceManageSheet } from "./sidebar/WorkplaceManageView";
 import { FilterSheet } from "./sidebar/FilterSheet";
 import { PaydaySheet } from "./sidebar/PaydaySheet";
+import { UnplacedArea } from "./sidebar/UnplacedArea";
 import { newEvent, newUnplacedEvent } from "../core/shiftEvent";
 import { DaySheet } from "./sidebar/DaySheet";
 import { DropChoiceMenu, type DropChoice } from "./DropChoiceMenu";
@@ -63,6 +64,17 @@ export function RootView() {
   const [showWorkplaces, setShowWorkplaces] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
   const [paydayTarget, setPaydayTarget] = useState<string | null>(null);
+  /** スタンプモード中のよく使う予定の ID */
+  const [stampId, setStampIdState] = useState<string | null>(null);
+  /** 日付なし予定の作成を始めたときの未配置の数。保存で増えたら未配置ページを開く */
+  const unplacedCountOnCreate = useRef<number | null>(null);
+  const [revealToken, setRevealToken] = useState(0);
+  // スタンプで置いた予定が、絞り込みで隠れて消えたように見えないよう、スタンプを始めるときは全部表示にする
+  const setStampId = (id: string | null) => {
+    if (id !== null) store.clearFilters();
+    setStampIdState(id);
+  };
+  const stampFavorite = stampId ? store.favorite(stampId) : undefined;
   /** 右上の ⊕ を押して開くメニュー(開いている間、ボタンは ⊗) */
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   /** 予定をドラッグして日付で離したときの「移動 / コピー」の選択 */
@@ -167,9 +179,14 @@ export function RootView() {
     return sp.month === ep.month ? `${sp.year}年${sp.month}月${sp.day}〜${ep.day}日` : `${sp.month}月${sp.day}日〜${ep.month}月${ep.day}日`;
   })();
 
-  /** 日付セルのタップ: 選択。選択中の日をもう一度タップで一覧 */
+  /** 日付セルのタップ: スタンプ中は配置、そうでなければ選択。選択中の日をもう一度タップで一覧 */
   const tapDay = (date: string) => {
-    if (dayTarget !== null) {
+    if (stampId !== null) {
+      // スタンプモード: 日付のタップで配置、同じ日にもう一度タップで削除
+      const r = store.stampToggle(stampId, date);
+      if (r) haptic(r === "placed" ? "medium" : "light");
+      else setStampIdState(null);
+    } else if (dayTarget !== null) {
       // 予定一覧を開いたまま別の日を選んだら、一覧もその日の中身に差し替える
       setSelectedDate(date);
       setDayTarget(date);
@@ -188,14 +205,16 @@ export function RootView() {
    * その日の予定一覧を開いているときは、一覧の上に予定の編集を開く
    */
   const tapEvent = (event: ShiftEvent, date: string) => {
-    if (selectedDate !== date) return tapDay(date);
+    if (stampId !== null || selectedDate !== date) return tapDay(date);
     if (dayTarget === date) edit(event);
     else if (eventSecondTapEdits) edit(event);
     else tapDay(date);
   };
 
-  /** 日付セルの長押し: その日の予定を追加 */
-  const longPressDay = (date: string) => createEvent(date);
+  /** 日付セルの長押し: その日の予定を追加(スタンプ中は何もしない) */
+  const longPressDay = (date: string) => {
+    if (stampId === null) createEvent(date);
+  };
 
   const createEvent = (date: string) => {
     setSelectedDate(date);
@@ -205,7 +224,10 @@ export function RootView() {
   /** 右上の ⊕ の「予定追加」。日付を選んでいればその日、なければ日付なし(未配置)の予定 */
   const addFromHeader = () => {
     if (selectedDate) createEvent(selectedDate);
-    else setEditing({ event: newUnplacedEvent(), isNew: true });
+    else {
+      unplacedCountOnCreate.current = store.unplacedEvents.length;
+      setEditing({ event: newUnplacedEvent(), isNew: true });
+    }
   };
 
   const edit = (event: ShiftEvent) => {
@@ -270,9 +292,18 @@ export function RootView() {
   const [bodyRef, bodySize] = useSize<HTMLDivElement>();
 
   return (
-    <CalendarEnvProvider value={{ background: calendarBackground, isStamping: false, isSharedView: false, scheme }}>
+    <CalendarEnvProvider value={{ background: calendarBackground, isStamping: stampId !== null, isSharedView: false, scheme }}>
       <div className="app-root" style={{ background: calendarBackground, paddingTop: "var(--safe-top)", paddingLeft: "var(--safe-left)", paddingRight: "var(--safe-right)" }}>
         <header style={{ padding: "8px 12px", display: "flex", flexDirection: "column", gap: 8 }}>
+          {stampFavorite ? (
+            // スタンプモード中、ヘッダー1行目(メニュー・年月・予定追加)の代わりに出す帯
+            <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 36, padding: "0 12px", borderRadius: 10, background: "var(--accent)", color: "var(--on-accent)" }}>
+              <span style={{ flex: 1, fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                「{stampFavorite.title}{Rules.timeLabel(stampFavorite) ? " " + Rules.timeLabel(stampFavorite) : ""}」を置く日をタップ
+              </span>
+              <button type="button" onClick={() => setStampId(null)} style={{ fontSize: 12, fontWeight: 700, padding: "3px 12px", borderRadius: 999, background: "rgb(255 255 255 / 0.25)", color: "inherit" }}>完了</button>
+            </div>
+          ) : (
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <IconButton label="メニュー" onClick={() => { closeDaySheet(); setShowDrawer(true); }}><Menu size={22} /></IconButton>
             <span style={{ flex: 1 }} />
@@ -285,6 +316,7 @@ export function RootView() {
               <Plus size={20} strokeWidth={3} style={{ transform: `rotate(${addMenuOpen ? 45 : 0}deg)`, transition: "transform 200ms" }} />
             </button>
           </div>
+          )}
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <TwoWayPicker title="表示" selection={mode} onChange={changeMode} first={["週", "week"]} second={["月", "month"]} width={110} />
             <button type="button" onClick={goToday} style={{ fontSize: 15, padding: "0 6px", minHeight: 36, color: "var(--accent)" }}>今日</button>
@@ -312,8 +344,10 @@ export function RootView() {
               onCommit={(dir) => moveAnchor(mode === "month" ? Rules.addMonths(anchor, dir) : Rules.addDays(anchor, 7 * dir))}
             />
           </div>
-          {/* 未配置エリア(UnplacedArea)は、段階 3 の Task で移す。iOS と同じく、カレンダーの下の残りの高さに出す */}
-          <div style={{ flex: 1, paddingBottom: "var(--safe-bottom)" }} />
+          <UnplacedArea anchor={anchor} selectedDate={selectedDate} startMonday={startMonday} revealUnplaced={revealToken}
+            stampId={stampId} setStampId={setStampId} onSelectEvent={edit}
+            onEditFavorite={(f) => setEditing({ event: f, isNew: false, favorite: true })}
+            onNewFavorite={() => setEditing({ event: newUnplacedEvent(), isNew: true, favorite: true })} />
         </div>
         {toast && (
           <div style={{ position: "fixed", top: "calc(var(--safe-top) + 60px)", left: "50%", transform: "translateX(-50%)", background: "rgb(0 0 0 / 0.8)", color: "#fff", fontSize: 13, fontWeight: 600, padding: "8px 14px", borderRadius: 999, pointerEvents: "none", whiteSpace: "pre-line", textAlign: "center" }}>
@@ -339,7 +373,12 @@ export function RootView() {
           onDelete={(e) => store.delete(e.id)}
           canDrag={(e) => !store.isOverlay(e.id)}
         />
-        <Sheet open={editing !== null} onClose={() => setEditing(null)} detents={["large"]}>
+        <Sheet open={editing !== null} detents={["large"]} onClose={() => {
+          setEditing(null);
+          const n = unplacedCountOnCreate.current;
+          if (n !== null && store.unplacedEvents.length > n) setRevealToken((t) => t + 1);
+          unplacedCountOnCreate.current = null;
+        }}>
           {editing && (
             <EventEditor key={editing.event.id} original={editing.event} isNew={editing.isNew} favoriteMode={editing.favorite} />
           )}
