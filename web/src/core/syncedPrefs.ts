@@ -21,11 +21,16 @@ export class DataValue {
   }
 }
 
+/** バイト列か(別の実行環境で作られた Uint8Array も含める。IndexedDB から読んだ値など) */
+function isBytes(v: unknown): v is Uint8Array {
+  return ArrayBuffer.isView(v) && Object.prototype.toString.call(v) === "[object Uint8Array]";
+}
+
 /** Defaults に入っている値を、JSON のデータとして読む(iOS で Data に JSON を入れているキー) */
 export function readJSONData<T>(d: Defaults, key: string): T | undefined {
   const v = d.get(key);
   if (v instanceof DataValue) return v.json<T>();
-  if (v instanceof Uint8Array) return new DataValue(v).json<T>();
+  if (isBytes(v)) return new DataValue(v).json<T>();
   return undefined;
 }
 
@@ -75,7 +80,7 @@ function encode(key: string, v: unknown): string | null {
   if (typeof v === "string") return "s:" + v;
   if (typeof v === "boolean") return "b:" + (v ? "1" : "0");
   if (typeof v === "number") return floatKeys.has(key) ? "f:" + swiftDouble(v) : "i:" + Math.trunc(v);
-  if (v instanceof Uint8Array) return "d:" + base64(v);
+  if (isBytes(v)) return "d:" + base64(v);
   if (v instanceof DataValue) return "d:" + base64(v.bytes);
   if (Array.isArray(v) && v.every((x) => typeof x === "string")) return "a:" + JSON.stringify(v);
   return null;
