@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
 import { useApp, useObserve } from "../../state/app";
 import { showDialog, confirmDialog } from "../common/Dialog";
-import { Form, Row, Section } from "../common/Form";
+import { Form, MenuPickerRow, Row, Section, ToggleRow } from "../common/Form";
+import { Rules } from "../../core/rules";
+import { ProfileSettings } from "../../sync/profileSettings";
+import { useOwnStore } from "../../state/app";
+import { AvatarEditCircle } from "../shared/calendarIcons";
+import { Spinner } from "../shared/CalendarLookViews";
 import { BarButton, NavBar, Sheet, useSheet } from "../common/Sheet";
 import { UserAvatar } from "../common/UserAvatar";
 
@@ -69,10 +74,7 @@ export function AccountSection() {
   );
 }
 
-/**
- * 名前とアバターの画面。いちばん下に、ログアウトとアカウントの削除(AccountManageSection)。
- * アバターの写真・絵文字・色の選び方は、段階 2(共有カレンダー)で AvatarEditCircle を移したときに足す
- */
+/** アカウントの「名前とアバター」を直す画面(ProfileEditSheet)。ここで決めたものが、共有カレンダーを作る・参加するときの初期値になる */
 function ProfileSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} detents={["large"]}>
@@ -82,22 +84,60 @@ function ProfileSheet({ open, onClose }: { open: boolean; onClose: () => void })
 }
 
 function Profile() {
-  const { auth, profile } = useApp();
+  const { auth, profile, sharedView } = useApp();
+  const store = useOwnStore();
   const { close } = useSheet();
   const [name, setName] = useState(profile.customName);
+  const [avatar, setAvatar] = useState(profile.avatar);
+  /** 誕生日(登録すると、誕生日・記念日に自動で入る) */
+  const b = store.myBirthday;
+  const [hasBirthday, setHasBirthday] = useState(b !== undefined);
+  const [knowsYear, setKnowsYear] = useState(b?.year !== undefined);
+  const [birthYear, setBirthYear] = useState(b?.year ?? 2000);
+  const [birthMonth, setBirthMonth] = useState(b?.month ?? 1);
+  const [birthDay, setBirthDay] = useState(b?.day ?? 1);
+  const providerName = ProfileSettings.providerName(auth.account);
+  const shownName = name.trim() || providerName;
+  const thisYear = Rules.ymd(Rules.today()).year;
+  const years: [string, number][] = [];
+  for (let y = thisYear; y >= 1900; y--) years.push([`${y}年`, y]);
+
   const save = () => {
     profile.customName = name.trim();
+    profile.avatar = avatar;
+    // 自分の誕生日を、誕生日・記念日に入れる(名前を変えたときも、名前を合わせる)
+    if (hasBirthday) store.setMyBirthday(shownName, knowsYear ? birthYear : undefined, birthMonth, birthDay);
+    else store.clearMyBirthday();
+    // 共有カレンダーに入れてある自分の誕生日も、合わせる
+    void sharedView.syncMyBirthday(store.myBirthday ?? null);
     close();
   };
   return (
     <>
       <NavBar title="名前とアバター" leading={<BarButton onClick={close}>キャンセル</BarButton>} trailing={<BarButton bold onClick={save}>保存</BarButton>} />
       <Form>
-        <Section header="アプリの中での名前" footer="空にすると、ログインしたアカウントの名前を使います。">
-          <Row last>
-            <input value={name} placeholder={auth.account ? (auth.account.name ?? "") : ""} onChange={(e) => setName(e.target.value)}
-              style={{ flex: 1, border: "none", outline: "none", background: "transparent", fontSize: 17 }} />
+        <Section header="名前とアバター">
+          <Row last style={{ gap: 14, padding: "10px 16px" }}>
+            <AvatarEditCircle avatar={avatar} onChange={setAvatar} uid={auth.account?.uid ?? ""} name={shownName} size={64} />
+            <input value={name} placeholder={providerName || "名前"} onChange={(e) => setName(e.target.value)}
+              style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", fontSize: 17 }} />
           </Row>
+        </Section>
+        {name.trim() !== "" && providerName !== "" && (
+          <Section>
+            <Row last onClick={() => setName("")}><span style={{ color: "var(--accent)" }}>連携した名前({providerName})に戻す</span></Row>
+          </Section>
+        )}
+        <Section header="誕生日">
+          <ToggleRow label="誕生日を登録" checked={hasBirthday} onChange={setHasBirthday} last={!hasBirthday} />
+          {hasBirthday && (
+            <>
+              <ToggleRow label="生まれ年も入力" checked={knowsYear} onChange={setKnowsYear} />
+              {knowsYear && <MenuPickerRow label="年" value={birthYear} options={years} onChange={setBirthYear} />}
+              <MenuPickerRow label="月" value={birthMonth} options={Array.from({ length: 12 }, (_, i) => [`${i + 1}月`, i + 1] as [string, number])} onChange={setBirthMonth} />
+              <MenuPickerRow label="日" value={birthDay} options={Array.from({ length: 31 }, (_, i) => [`${i + 1}日`, i + 1] as [string, number])} onChange={setBirthDay} last />
+            </>
+          )}
         </Section>
         <AccountManageSection onDone={close} />
       </Form>
@@ -105,17 +145,25 @@ function Profile() {
   );
 }
 
-/** ログアウトとアカウントの削除(AccountManageSection.swift)。共有カレンダーの退会・削除は、段階 2 でつなぐ */
+/** ログアウトとアカウントの削除(AccountManageSection.swift) */
 function AccountManageSection({ onDone }: { onDone: () => void }) {
-  const { auth, sync, store } = useApp();
+  const { auth, sync, store, calendars, sharedView, defaults } = useApp();
+  useObserve(calendars);
   const [checking, setChecking] = useState(false);
   const [working, setWorking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const uid = auth.account?.uid ?? null;
+  /** 見せるだけのカレンダーの持ち主(先にカレンダーを削除する)。相互に共有するカレンダーは、退出すれば済む */
+  const owned = calendars.calendars.filter((c) => c.kind === "oneway" && c.ownerUid === uid);
+  const joined = calendars.calendars.filter((c) => !(c.kind === "oneway" && c.ownerUid === uid));
 
   /** ログアウトして、端末のデータと設定をまっさらにする。ログインし直すと、アカウントから戻る */
   const performLogout = async () => {
     if (!(await auth.signOut())) return;
     sync.eraseLocalMemo();
+    sharedView.close();
     store.wipeLocalData();
+    defaults.remove("pending-invites");
     onDone();
   };
 
@@ -133,14 +181,43 @@ function AccountManageSection({ onDone }: { onDone: () => void }) {
     if (i === 1) return performLogout();
   };
 
+  const confirmMessage = () => {
+    const lines: string[] = [];
+    if (owned.length) lines.push("見せるだけの共有カレンダー「" + owned.map((c) => c.name).join("」「") + "」は削除されます。");
+    if (joined.length) lines.push(`参加している共有カレンダー(${joined.length}件)からは、退会します。`);
+    lines.push("この操作は取り消せません。");
+    return lines.join("\n");
+  };
+
   const deleteAccount = async () => {
-    if (!(await confirmDialog({ title: "アカウントを削除しますか?", message: "この操作は取り消せません。", confirm: "削除", destructive: true }))) return;
+    if (!(await confirmDialog({ title: "アカウントを削除しますか?", message: confirmMessage(), confirm: "削除", destructive: true }))) return;
     setWorking(true);
-    // アカウントのデータを消す。削除に失敗したら、端末のデータをもう一度送って元に戻す
-    const uid = auth.account?.uid;
-    await sync.eraseRemote();
-    if (!(await auth.deleteAccount()) && uid) await sync.start(uid);
-    setWorking(false);
+    setFailed(false);
+    try {
+      // 見せるだけの共有カレンダーは、削除する(参加者には、削除されたことが知らされる)
+      for (const cal of owned) {
+        if (sharedView.calendar?.id === cal.id) sharedView.close();
+        if (!(await calendars.delete(cal))) {
+          setFailed(true);
+          return;
+        }
+      }
+      // 参加している共有カレンダーから、先に退会する(連動した誕生日も消える)
+      for (const cal of joined) {
+        if (sharedView.calendar?.id === cal.id) sharedView.close();
+        await sharedView.removeMyLinkedBirthday(cal.id);
+        await calendars.leave(cal);
+      }
+      if (calendars.calendars.length) {
+        setFailed(true);
+        return;
+      }
+      // 次にアカウントのデータを消す。削除に失敗したら、端末のデータをもう一度送って元に戻す
+      await sync.eraseRemote();
+      if (!(await auth.deleteAccount()) && auth.account) await sync.start(auth.account.uid);
+    } finally {
+      setWorking(false);
+    }
   };
 
   return (
@@ -150,11 +227,12 @@ function AccountManageSection({ onDone }: { onDone: () => void }) {
       }} disabled={checking || working}>
         <span style={{ color: "var(--accent)" }}>ログアウト</span>
       </Row>
-      {checking && <Row><span style={{ color: "var(--secondary-label)" }}>保存されているか確認しています…</span></Row>}
-      <Row onClick={() => void deleteAccount()} disabled={working} last={!working}>
+      {checking && <Row><Spinner /><span style={{ color: "var(--secondary-label)" }}>保存されているか確認しています…</span></Row>}
+      <Row onClick={() => void deleteAccount()} disabled={working} last={!working && !failed}>
         <span style={{ color: "var(--system-red)" }}>アカウントを削除</span>
       </Row>
-      {working && <Row last><span style={{ color: "var(--secondary-label)" }}>削除しています…</span></Row>}
+      {working && <Row last={!failed}><Spinner /><span style={{ color: "var(--secondary-label)" }}>削除しています…</span></Row>}
+      {failed && <Row last><span style={{ fontSize: 13, color: "var(--system-red)" }}>共有カレンダーの削除・退会ができませんでした。通信を確認して、もう一度お試しください。</span></Row>}
     </Section>
   );
 }

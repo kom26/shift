@@ -21,6 +21,7 @@ import { AttachmentFields } from "./AttachmentFields";
 import { BarLookPreview } from "./BarLookPreview";
 import { ColorRow } from "./ColorRow";
 import { DateChip, TimeChip } from "./DateTimeChips";
+import { DestinationSection, type EditorFlow } from "./editorFlow";
 import { LabeledRow, PayBreakdownRows } from "./PayBreakdownRows";
 import { Wheel } from "./Wheel";
 
@@ -35,17 +36,17 @@ export interface EventEditorProps {
   onCommit?: (e: ShiftEvent) => void;
   /** 保存したあと(保存した予定の日付。日付なしは null) */
   onSaved?: (date: string | null) => void;
-  /** 保存先を切り替える欄(段階 2 の EventEditorFlow が入れる) */
-  destination?: React.ReactNode;
-  /** 保存先を切り替えて、元のカレンダーのままか(削除を出すかの判断) */
-  isAtOrigin?: boolean;
+  /** 保存先を切り替えられるとき(自分のカレンダーと共有カレンダーのあいだで、予定を移せる) */
+  flow?: EditorFlow;
+  /** 画像の追加と取り外しを、呼んだ側(EventEditorFlow)が持つとき。閉じたときの片づけも、呼んだ側がする */
+  session?: AttachmentSession;
 }
 
 const digitsOf = (t: string) => t.replace(/\D/g, "");
 const fmtTime = (m: number) => `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
 
 /** 予定の編集(EventEditor.swift) */
-export function EventEditor({ original, isNew, favoriteMode = false, onCommit, onSaved, destination, isAtOrigin = true }: EventEditorProps) {
+export function EventEditor({ original, isNew, favoriteMode = false, onCommit, onSaved, flow, session: givenSession }: EventEditorProps) {
   const store = useOwnStore();
   const { holidays } = useApp();
   const { close } = useSheet();
@@ -55,7 +56,8 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
   const [url, setUrl] = useState(original.url ?? "");
   const [imageId, setImageId] = useState(original.imageId);
   const [outsideTap, setOutsideTap] = useState(0);
-  const session = useMemo(() => new AttachmentSession(), []);
+  const ownsSession = givenSession === undefined;
+  const session = useMemo(() => givenSession ?? new AttachmentSession(), [givenSession]);
   const [color, setColor] = useState(original.color);
   const [start, setStart] = useState(original.startDate ?? Rules.today());
   const initialEnd = original.endDate ?? original.startDate ?? Rules.today();
@@ -318,9 +320,10 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
     haptic("medium");
     close();
     onSaved?.(e.placed ? e.startDate ?? null : null);
+    flow?.saved(e.placed ? e.startDate ?? null : null);
   };
 
-  useEffect(() => () => session.discardIfUncommitted(), [session]);
+  useEffect(() => () => { if (ownsSession) session.discardIfUncommitted(); }, [session, ownsSession]);
 
   const remove = async () => {
     if (!(await confirmDialog({ title: "この予定を削除しますか?", confirm: "削除", destructive: true }))) return;
@@ -467,7 +470,7 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
       />
       <Form>
         <div onPointerDown={() => setOutsideTap((n) => n + 1)}>
-          {destination}
+          {flow && <DestinationSection flow={flow} draft={() => ({ kind: "own", event: build() })} />}
           <Section>
             <Row>
               <input value={title} placeholder="タイトル(必須)" onChange={(e) => setTitle(e.target.value)}
@@ -546,7 +549,7 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
             </Section>
           )}
           {/* 最後に変えた人と時刻は、削除の見出しにして、行を取らないようにする */}
-          {!isNew && isAtOrigin && (
+          {!isNew && (flow?.isAtOrigin ?? true) && (
             onCommit ? (
               modified && <div style={{ marginTop: 24, fontSize: 12, color: "var(--secondary-label)", textAlign: "center" }}>{modified}</div>
             ) : (

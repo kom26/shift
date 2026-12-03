@@ -16,6 +16,9 @@ import { SwipeRow } from "../common/Form";
 import { NavBar, Sheet, type Detent } from "../common/Sheet";
 import { dayTypeColor, eventFill } from "../theme";
 import { AttachmentIcons, TaskRowView } from "./TaskRowView";
+import { Shared } from "../../sync/sharedEvent";
+import { UserAvatar } from "../common/UserAvatar";
+import { CalendarBadge } from "../shared/calendarIcons";
 
 /** 1 行の高さの目安(予定は、時刻とタイトルの 2 段ぶん。記念日・開始締切は 1 段) */
 const eventRowHeight = 56;
@@ -239,6 +242,25 @@ function EventRow({ row }: { row: DayEventRow }) {
         {ev.memo && <span style={{ fontSize: 12, color: "var(--secondary-label)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{ev.memo}</span>}
       </div>
       <AttachmentIcons imageId={ev.imageId} url={ev.url} />
+      <SharedMark id={ev.id} />
     </>
   );
+}
+
+/**
+ * 共有カレンダーの予定(開いている共有カレンダーと、自分のカレンダーに重ねた予定)には、
+ * 共有に出した予定は共有した人のアバター、共有カレンダーの中で作った予定は、そのカレンダーのアイコンをつける
+ */
+function SharedMark({ id }: { id: string }) {
+  const store = useStore();
+  const { sharedView } = useApp();
+  useObserve(sharedView);
+  if (!sharedView.isOpen && !store.isOverlay(id)) return null;
+  const e = sharedView.event(id);
+  if (e && Shared.isCalendarOwned(e)) {
+    const cal = sharedView.calendarOf(id);
+    return cal ? <CalendarBadge icon={cal.icon} size={28} /> : null;
+  }
+  const o = sharedView.owner(id);
+  return o ? <UserAvatar uid={o.uid} name={o.name} avatar={o.avatar} size={28} /> : null;
 }

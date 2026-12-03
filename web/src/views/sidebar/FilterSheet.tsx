@@ -1,8 +1,13 @@
 import { Square, SquareCheck, SquareMinus } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { labelNoneColor } from "../../core/eventLabel";
 import { Store } from "../../core/store";
-import { useOwnStore } from "../../state/app";
+import { useApp, useObserve, useOwnStore } from "../../state/app";
+import { CalendarIcon, type SharedCalendar } from "../../sync/calendarService";
+import { calendarKey } from "../../sync/sharedEvent";
+import { UserAvatar } from "../common/UserAvatar";
+import { CalendarIconView } from "../shared/calendarIcons";
+import type { ReactNode } from "react";
 import { ColorDot } from "../common/icons";
 import { Form, Row, Section } from "../common/Form";
 import { BarButton, NavBar, Sheet, useSheet, type Detent } from "../common/Sheet";
@@ -19,19 +24,19 @@ export function CheckBox({ mark }: { mark: Mark }) {
 /**
  * 絞り込み(FilterSheet)。「勤務予定」(職場ごと)と「通常予定」(ラベルごと)の 2 つのくくり。
  * くくりをタップすると中身がまとめて選ばれ、中身を 1 つずつ選ぶこともできる。何も選ばなければ全て表示する。
- * 「共有カレンダー」の段(自分のカレンダーに重ねる)は、shared に入れる(段階 2)
+ * 「共有カレンダー」の段で、共有カレンダーを自分のカレンダーに重ねる
  */
-export function FilterSheet({ open, onClose, shared }: { open: boolean; onClose: () => void; shared?: ReactNode }) {
+export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   // いつも全画面まで広げて開く
   const [detent, setDetent] = useState<Detent>("large");
   return (
     <Sheet open={open} onClose={onClose} detents={["medium", "large"]} detent={detent} onDetentChange={setDetent}>
-      <Filter shared={shared} />
+      <Filter />
     </Sheet>
   );
 }
 
-function Filter({ shared }: { shared?: ReactNode }) {
+function Filter() {
   const store = useOwnStore();
   const { close } = useSheet();
   const wCounts: Record<string, number> = {};
@@ -72,8 +77,62 @@ function Filter({ shared }: { shared?: ReactNode }) {
           {store.labels.map((l) => childRow(l.name, l.color, lCounts[l.id] ?? 0, store.checkedLabels.has(l.id), () => store.toggleLabelFilter(l.id)))}
           {childRow("指定なし", labelNoneColor, lCounts[Store.noLabelKey] ?? 0, store.checkedLabels.has(Store.noLabelKey), () => store.toggleLabelFilter(Store.noLabelKey), true)}
         </Section>
-        {shared}
+        <SharedOverlaySection />
       </Form>
     </>
+  );
+}
+
+/** 共有カレンダーの段。チェックした共有カレンダーの予定を、自分のカレンダーに重ねる。重ねているものは、共有予定と参加者ごとに選べる */
+function SharedOverlaySection() {
+  const { calendars, sharedView } = useApp();
+  useObserve(calendars);
+  useObserve(sharedView);
+  const cals = calendars.calendars.filter((c) => c.status === "active");
+  if (!cals.length) return null;
+  const overlaid = cals.filter((c) => sharedView.isOverlaid(c.id)).length;
+  /** 共有カレンダーの「共有予定」と参加者のキー(重ねる・重ねないの項目) */
+  const keys = (c: SharedCalendar) => [calendarKey, ...sharedView.overlayMemberList(c.id).map((m) => m.id)];
+  const calendarMark = (c: SharedCalendar): Mark => {
+    if (!sharedView.isOverlaid(c.id)) return "off";
+    return keys(c).every((k) => sharedView.isOverlayItemShown(k, c.id)) ? "on" : "partial";
+  };
+  const itemRow = (key: string, c: SharedCalendar, count: number, label: ReactNode) => {
+    const shown = sharedView.isOverlayItemShown(key, c.id);
+    return (
+      <Row key={c.id + key} onClick={() => sharedView.setOverlayItem(key, c.id, !shown, keys(c))} style={{ paddingLeft: 60 }}>
+        <CheckBox mark={shown ? "on" : "off"} />
+        {label}
+        <span style={{ color: "var(--secondary-label)" }}>{count}件</span>
+      </Row>
+    );
+  };
+  return (
+    <Section footer="チェックした共有カレンダーの予定を、自分のカレンダーに重ねて表示します。共有予定や参加者ごとに選べます。">
+      <Row onClick={() => sharedView.setOverlay(cals.map((c) => c.id), overlaid < cals.length)} last={false}>
+        <CheckBox mark={mark(overlaid, cals.length)} /><span style={{ fontSize: 16, fontWeight: 600 }}>共有カレンダー</span>
+      </Row>
+      {cals.map((c, i) => {
+        const counts = sharedView.overlayCounts[c.id] ?? {};
+        const isLast = i === cals.length - 1;
+        return (
+          <div key={c.id}>
+            {/* 一部だけ重ねているときは、すべて重ねる。それ以外は、重ねる・外すを切り替える */}
+            <Row onClick={() => sharedView.setOverlay([c.id], calendarMark(c) !== "on")} style={{ paddingLeft: 36 }} last={isLast && !sharedView.isOverlaid(c.id)}>
+              <CheckBox mark={calendarMark(c)} />
+              <CalendarIconView icon={c.icon || CalendarIcon.defaultName} size={20} />
+              <span>{c.name}</span>
+            </Row>
+            {/* 重ねている共有カレンダーは、下に「共有予定」と参加者を出して、項目ごとに選べる */}
+            {sharedView.isOverlaid(c.id) && (
+              <>
+                {itemRow(calendarKey, c, counts[calendarKey] ?? 0, <><CalendarIconView icon={c.icon || CalendarIcon.defaultName} size={18} /><span>共有予定</span></>)}
+                {sharedView.overlayMemberList(c.id).map((m) => itemRow(m.id, c, counts[m.id] ?? 0, <><UserAvatar uid={m.id} name={m.displayName} avatar={m.avatar} size={20} /><span>{m.displayName || "名前なし"}</span></>))}
+              </>
+            )}
+          </div>
+        );
+      })}
+    </Section>
   );
 }

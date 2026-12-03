@@ -7,7 +7,7 @@ import type { ShiftEvent } from "../../core/shiftEvent";
 import { Store } from "../../core/store";
 import { DeltaFormat, type PayBasis, type Trend } from "../../core/storeExtensions";
 import { haptic } from "../../platform/haptics";
-import { useApp, usePref, useStore } from "../../state/app";
+import { useApp, useObserve, usePref, useStore } from "../../state/app";
 import { useDrag, useDragSource, useDropZone } from "../../state/drag";
 import { useBarFont } from "../appFont";
 import { useCalendarEnv } from "../calendar/calendarEnv";
@@ -29,7 +29,7 @@ export function taskIdOf(dragId: string): string | null {
  * カレンダーの下の未配置エリア(UnplacedArea.swift)。「よく使う予定」「未配置の予定」「労働時間・給料」を左右に送る(端から反対側へ循環)。
  * iOS の 4 ページ目「アラームセット」は、PWA 版には無い
  */
-export function UnplacedArea({ anchor, selectedDate, startMonday, revealUnplaced, stampId, setStampId, onSelectEvent, onEditFavorite, onNewFavorite }: {
+export function UnplacedArea({ anchor, selectedDate, startMonday, revealUnplaced, stampId, setStampId, onSelectEvent, onEditFavorite, onNewFavorite, onUnplacedOwn }: {
   anchor: string; selectedDate: string | null; startMonday: boolean;
   /** 値が変わるたびに、折りたたみを開いて未配置ページを表示する */
   revealUnplaced: number;
@@ -37,8 +37,14 @@ export function UnplacedArea({ anchor, selectedDate, startMonday, revealUnplaced
   onSelectEvent: (e: ShiftEvent) => void;
   onEditFavorite: (e: ShiftEvent) => void;
   onNewFavorite: () => void;
+  /** 共有カレンダーで、共有に出した自分の予定を、自分のカレンダーの未配置に入れたとき */
+  onUnplacedOwn: () => void;
 }) {
   const store = useStore();
+  const { sharedView } = useApp();
+  useObserve(sharedView);
+  /** 共有カレンダーを開いているとき。未配置の予定だけの 1 ページで、動かせるのは共有カレンダーの中で作った予定 */
+  const inShared = sharedView.isOpen;
   const d = useDrag();
   const [collapsed, setCollapsed] = usePref("unplacedCollapsed", false);
   const [page, setPage] = useState(1);
@@ -61,7 +67,7 @@ export function UnplacedArea({ anchor, selectedDate, startMonday, revealUnplaced
   useEffect(() => {
     if (dragging && collapsed) {
       setCollapsed(false);
-      setPage(1);
+      if (!inShared) setPage(1);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dragging]);
@@ -78,11 +84,25 @@ export function UnplacedArea({ anchor, selectedDate, startMonday, revealUnplaced
   useDropZone(unplaceRef, {
     resolve: (_p, id) => (id.startsWith("task:") || id.startsWith(Store.favoritePrefix) ? null : id),
     onHover: (t) => setOverUnplaced(t !== null),
-    onDrop: (id) => {
-      store.unplace(id);
-      // 未配置に入れたら、下のエリアを「未配置の予定」のページに切り替える
-      setCollapsed(false);
-      setPage(1);
+    onDrop: async (id) => {
+      if (inShared) {
+        if (!sharedView.canDrag(id)) return;
+        // 共有に出した自分の予定は、自分のカレンダーの未配置に入るので、確認してから入れる
+        if (sharedView.ownEventId(id) !== null) {
+          const title = sharedView.event(id)?.title ?? "";
+          if (!(await confirmDialog({ title: "自分のカレンダーの未配置エリアに入りますがよろしいですか?", message: `「${title}」`, confirm: "入れる" }))) return;
+          sharedView.unplaceOwn(id);
+          haptic("medium");
+          onUnplacedOwn();
+          return;
+        }
+        void sharedView.unplace(id);
+      } else {
+        store.unplace(id);
+        // 未配置に入れたら、下のエリアを「未配置の予定」のページに切り替える
+        setCollapsed(false);
+        setPage(1);
+      }
       haptic("medium");
     },
   });
@@ -91,13 +111,17 @@ export function UnplacedArea({ anchor, selectedDate, startMonday, revealUnplaced
     onHover: (t) => setOverTrash(t !== null),
     priority: 1,
     onDrop: async (id) => {
+      if (inShared && !sharedView.canDrag(id)) return;
       const taskId = taskIdOf(id);
       // 開始・締切のタグは、開始も締切もまとめて、その項目を消す
       const title = taskId ? store.task(taskId)?.title : store.events.find((e) => e.id === id)?.title;
       if (title === undefined) return;
       if (!(await confirmDialog({ title: `「${title}」を削除しますか?`, confirm: "削除", destructive: true }))) return;
       if (taskId) store.deleteTask(taskId);
-      else store.delete(id);
+      else if (inShared) {
+        if (sharedView.ownEventId(id) !== null) sharedView.deleteOwn(id);
+        else void sharedView.delete(id);
+      } else store.delete(id);
       haptic("medium");
     },
   });
@@ -107,18 +131,18 @@ export function UnplacedArea({ anchor, selectedDate, startMonday, revealUnplaced
       onPointerDown={(e) => ((e.currentTarget as HTMLElement).dataset.x = String(e.clientX))}
       onPointerUp={(e) => {
         const x0 = Number((e.currentTarget as HTMLElement).dataset.x);
-        if (collapsed || Number.isNaN(x0)) return;
+        if (collapsed || inShared || Number.isNaN(x0)) return;
         if (e.clientX - x0 < -30) go(page + 1);
         else if (e.clientX - x0 > 30) go(page - 1);
       }}
       style={{ position: "relative", minHeight: LayoutMath.unplacedHeaderH, padding: "4px 12px", display: "flex", alignItems: "center", touchAction: "pan-y" }}
     >
-      {!collapsed && (
+      {!collapsed && !inShared && (
         <span style={{ position: "absolute", left: 0, right: 0, display: "flex", justifyContent: "center", gap: 4, pointerEvents: "none" }}>
           {pageTitles.map((_, i) => <span key={i} style={{ width: 6, height: 6, borderRadius: 3, background: i === page ? "var(--accent)" : "rgb(from var(--secondary-label) r g b / 0.35)" }} />)}
         </span>
       )}
-      {!collapsed && <span style={{ fontSize: 12, fontWeight: 600, color: "var(--secondary-label)" }}>{pageTitles[page]}</span>}
+      {!collapsed && <span style={{ fontSize: 12, fontWeight: 600, color: "var(--secondary-label)" }}>{inShared ? "未配置の予定" : pageTitles[page]}</span>}
       <span style={{ flex: 1 }} />
       <button type="button" aria-label={collapsed ? "開く" : "閉じる"} onClick={() => setCollapsed(!collapsed)} style={{ padding: 4, color: "var(--accent)", display: "flex" }}>
         {collapsed ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -133,11 +157,15 @@ export function UnplacedArea({ anchor, selectedDate, startMonday, revealUnplaced
         <>
           <div style={{ height: 0.5, background: "var(--separator)" }} />
           <div ref={unplaceRef} style={{ position: "relative", flex: 1, minHeight: LayoutMath.minUnplacedBody, overflow: "hidden" }}>
+            {inShared ? (
+              <ChipsPage items={items} hidden={dragging} anchorMonthShort={anchorMonthShort} anchorMonthText={anchorMonthText} anchor={anchor} onSelectEvent={onSelectEvent} inShared />
+            ) : (
             <PageSwiper page={page} onPage={go} pages={[
               <FavoritesPage key="fav" stampId={stampId} setStampId={setStampId} onEditFavorite={onEditFavorite} onNewFavorite={onNewFavorite} />,
               <ChipsPage key="chips" items={items} hidden={dragging} anchorMonthShort={anchorMonthShort} anchorMonthText={anchorMonthText} anchor={anchor} onSelectEvent={onSelectEvent} />,
               <CardsPage key="cards" anchor={anchor} selectedDate={selectedDate} startMonday={startMonday} onGear={() => setShowPayBasis(true)} />,
             ]} />
+            )}
             {dragging && !d.draggingId?.startsWith(Store.favoritePrefix) && (
               <div style={{ position: "absolute", inset: 0, display: "flex" }}>
                 <div style={{ width: "75%", position: "relative", background: overUnplaced ? "linear-gradient(var(--accent-soft), var(--accent-soft)), var(--secondary-system-background)" : "var(--secondary-system-background)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, color: "var(--secondary-label)" }}>
@@ -298,7 +326,7 @@ function FavoriteBar({ f, stampId, setStampId, onEdit }: { f: ShiftEvent; stampI
 
 // MARK: 未配置の予定
 
-function ChipsPage({ items, hidden, anchorMonthShort, anchorMonthText, anchor, onSelectEvent }: { items: ShiftEvent[]; hidden: boolean; anchorMonthShort: string; anchorMonthText: string; anchor: string; onSelectEvent: (e: ShiftEvent) => void }) {
+function ChipsPage({ items, hidden, anchorMonthShort, anchorMonthText, anchor, onSelectEvent, inShared = false }: { items: ShiftEvent[]; hidden: boolean; anchorMonthShort: string; anchorMonthText: string; anchor: string; onSelectEvent: (e: ShiftEvent) => void; inShared?: boolean }) {
   const store = useStore();
   const side = (title: string, onClick: () => void) => (
     <button type="button" onClick={onClick} style={{ fontSize: 12, padding: "4px 10px", borderRadius: 999, background: "var(--secondary-system-fill)", whiteSpace: "nowrap" }}>{title}</button>
@@ -308,14 +336,14 @@ function ChipsPage({ items, hidden, anchorMonthShort, anchorMonthText, anchor, o
       {/* 件数と「回収」「並べ替え」 */}
       <div style={{ height: LayoutMath.unplacedToolbarH, display: "flex", alignItems: "center", gap: 8, padding: "0 12px" }}>
         <span style={{ fontSize: 12, color: "var(--secondary-label)", whiteSpace: "nowrap" }}>未配置 {items.length}件</span>
-        {side(`${anchorMonthShort}の予定を全て回収`, async () => {
+        {!inShared && side(`${anchorMonthShort}の予定を全て回収`, async () => {
           const i = await actionSheet({ title: `${anchorMonthText}の配置済み予定をすべて未配置予定に入れますか?`, buttons: [{ label: "未配置予定に入れる", role: "destructive" }, { label: "キャンセル", role: "cancel" }] });
           if (i === 0) {
             store.recallMonth(anchor);
             haptic("medium");
           }
         })}
-        {side("並べ替え", () => store.sortUnplaced())}
+        {!inShared && side("並べ替え", () => store.sortUnplaced())}
       </div>
       <div style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8 }}>
         {items.length === 0 ? (

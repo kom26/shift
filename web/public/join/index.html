@@ -39,6 +39,13 @@
   var code = parts[parts.length - 1] === "join" ? "" : decodeURIComponent(parts[parts.length - 1] || "");
   var valid = /^[a-z0-9]+-[a-z0-9]+$/i.test(code);
   var appUrl = valid ? "shiftpalette://join/" + code : "shiftpalette://";
+  // iPhone・iPad 以外(Android やパソコン)は、Web 版(PWA)で参加の確認を開く
+  var ua = navigator.userAgent;
+  var isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  if (!isIOS) {
+    location.replace(valid ? "/?join=" + encodeURIComponent(code) : "/");
+    return;
+  }
   document.getElementById("open").href = appUrl;
   if (!valid) {
     document.getElementById("msg").textContent = "招待のリンクが正しくありません。送ってくれた人に確認してください。";
