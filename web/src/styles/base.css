@@ -71,6 +71,8 @@
   --sunday: #ef4444;
   /* 予定バーの薄塗りの濃さ(EventColor.fill) */
   --event-fill-alpha: 0.3;
+  /* 分割ボタンのつまみ */
+  --segment-thumb: #ffffff;
 
   /* セーフエリア(端末の切り欠き・ナビゲーションバーの分) */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -128,6 +130,7 @@
   --task-start: #80a9ff;
   --task-due: #ff8e8e;
   --event-fill-alpha: 0.22;
+  --segment-thumb: #636366;
 }
 
 *,

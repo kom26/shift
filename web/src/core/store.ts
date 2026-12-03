@@ -118,6 +118,8 @@ export class Store extends Observable {
   onLocalChange: (() => void) | null = null;
   /** 予定を変えた人の名前(ログインしていれば、その名前)。「最終変更」に記録する */
   editorName = "";
+  /** 共有カレンダーの表示用の入れ物のとき、その予定をドラッグで動かせるか(段階 2 の SharedViewState が入れる) */
+  sharedCanDrag: ((id: string) => boolean) | null = null;
   private applyingRemote = false;
 
   /** file は iOS の fileURL の名前の部分(既定は "events")。共有カレンダーの表示用は、使い捨ての名前にする */

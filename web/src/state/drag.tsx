@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Observable } from "../core/observable";
+import { gesture } from "../platform/gesture";
 import { haptic } from "../platform/haptics";
 
 /**
@@ -190,7 +191,7 @@ export function useDragSource(opts: DragSourceOptions) {
     const rect = el.getBoundingClientRect();
     const timer = window.setTimeout(() => {
       const s = state.current;
-      if (!s || s.moved) return;
+      if (!s || s.moved || gesture.claimed) return;
       const o = latest.current;
       if (o.disabled) {
         haptic("medium");
@@ -227,7 +228,7 @@ export function useDragSource(opts: DragSourceOptions) {
     if (!s) return;
     window.clearTimeout(s.timer);
     if (s.lifted) drag.end({ x: e.clientX, y: e.clientY });
-    else if (!s.moved) latest.current.onTap?.(e);
+    else if (!s.moved && !gesture.claimed) latest.current.onTap?.(e);
     state.current = null;
   };
 
