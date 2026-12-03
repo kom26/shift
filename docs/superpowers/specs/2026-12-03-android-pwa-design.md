@@ -69,7 +69,7 @@ hosting/public/              Firebase Hosting(ビルドで web/ の出力に置�
 `CalendarService`、`SharedEvents`、`FirestoreCalendarBacking`、`SharedCalendarViews`、招待リンクと QR、承認、`ShareReviewSheet`、`SharedEventEditor`、`SharedEventDetail`、`MemberColorsView`、重ねる表示と絞り込み、`SharedAnniversarySection`、プロフィール(`AvatarCropSheet`、`AvatarEditCircle`、`AvatarStyle`)、お知らせ、削除されたカレンダー
 
 ### 段階 3:そのほか
-ラベル(`EventLabel`、`LabelViews`、`LabelBulk`)、タスク(`TaskItem`、`TaskEditor`、`TaskManageView`、`TaskTag`)、記念日(`Anniversary*`)、お気に入り、`UnplacedArea`、`FilterSheet`、スクショ読み取り(`ScreenshotImportSheet`、`ReadingScanView`、`DupChoiceSheet`、`ReadDoneView`、`ScreenshotReader`)、LINE 取り込み(`ShiftLineImport`)、`DaySpanSheet`、写真(`AttachmentFields`、`AttachmentCloud`、`PhotoAlbumView`)、アップデートのお知らせ、古い Web 版からの読み込み
+ラベル(`EventLabel`、`LabelViews`、`LabelBulk`)、タスク(`TaskItem`、`TaskEditor`、`TaskManageView`、`TaskTag`)、記念日(`Anniversary*`)、お気に入り、`UnplacedArea`、`FilterSheet`、スクショ読み取り(`ScreenshotImportSheet`、`ReadingScanView`、`DupChoiceSheet`、`ReadDoneView`、`ScreenshotReader`)、読み取った行から予定を作る処理(`ShiftLineImport`)、`DaySpanSheet`、写真(`AttachmentFields`、`AttachmentCloud`、`PhotoAlbumView`)、アップデートのお知らせ
 
 ### 段階 4:通知
 `EventReminder`、`ReminderMath`、`ReminderText`、`ReminderPickerSheet`、`ReminderSection` を移す。端末の Web Push の購読を Firestore に置き、Functions の定期実行(毎分)で、時刻の来た通知を送る

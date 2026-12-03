@@ -199,7 +199,7 @@
 
 ## 次にやること(段階 2 以降)
 
-- 段階 3: ラベルの管理(LabelManageView・LabelEventsView)、タスク(TaskEditor・TaskManageView)、スクショ読み取り、LINE 取り込み、写真のアルバムとクラウドの送受信(AttachmentCloud)、アップデートのお知らせ、古い Web 版からの読み込み
+- 段階 3: ラベルの管理(LabelManageView・LabelEventsView)、タスク(TaskEditor・TaskManageView)、スクショ読み取り(読み取った行から予定を作る ShiftLineImport を含む)、写真のアルバムとクラウドの送受信(AttachmentCloud)、アップデートのお知らせ
 - 段階 4: 通知(Web Push)
 - 細かい直し: 並べ替えのできる一覧で、行の区切り線が 1 本出ていない
 
