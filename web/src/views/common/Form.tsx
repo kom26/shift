@@ -126,3 +126,35 @@ export function SwipeRow({ children, onDelete, enabled = true }: { children: Rea
     </div>
   );
 }
+
+/** メニューで選ぶ行(Picker の .menu)。右に選んでいる値を出し、押すと端末の選択を開く */
+export function MenuPickerRow<V extends string | number | boolean>({ label, value, options, onChange, last }: {
+  label: ReactNode; value: V; options: [string, V][]; onChange: (v: V) => void; last?: boolean;
+}) {
+  const index = options.findIndex(([, v]) => v === value);
+  return (
+    <Row last={last}>
+      <span style={{ flex: 1 }}>{label}</span>
+      <span style={{ position: "relative", color: "var(--secondary-label)", display: "inline-flex", alignItems: "center", gap: 4 }}>
+        {options[index]?.[0] ?? ""}
+        <span aria-hidden style={{ fontSize: 11 }}>⌃⌄</span>
+        <select aria-label={typeof label === "string" ? label : undefined} value={index} onChange={(e) => onChange(options[Number(e.target.value)][1])}
+          style={{ position: "absolute", inset: 0, opacity: 0 }}>
+          {options.map(([t], i) => <option key={i} value={i}>{t}</option>)}
+        </select>
+      </span>
+    </Row>
+  );
+}
+
+/** 金額 1 行(ラベル、右寄せの数字、単位)(MoneyRow) */
+export function MoneyRow({ label, text, onChange, unit = "円", last }: { label: ReactNode; text: string; onChange: (v: string) => void; unit?: string; last?: boolean }) {
+  return (
+    <Row last={last}>
+      <span style={{ flex: 1 }}>{label}</span>
+      <input inputMode="numeric" value={text} placeholder="0" onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 7))}
+        style={{ width: 100, textAlign: "right", border: "none", outline: "none", background: "transparent", fontSize: 17, fontVariantNumeric: "tabular-nums" }} />
+      <span style={{ color: "var(--secondary-label)" }}>{unit}</span>
+    </Row>
+  );
+}

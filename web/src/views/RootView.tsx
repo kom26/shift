@@ -14,7 +14,10 @@ import { WeekView } from "./calendar/WeekView";
 import { useSize } from "./common/hooks";
 import { TwoWayPicker } from "./common/TwoWayPicker";
 import { PagerView, type PagerCommand } from "./PagerView";
-import type { Detent } from "./common/Sheet";
+import { Sheet, type Detent } from "./common/Sheet";
+import { EventEditor } from "./editor/EventEditor";
+import { AddMenu } from "./AddMenu";
+import { newEvent, newUnplacedEvent } from "../core/shiftEvent";
 import { DaySheet } from "./sidebar/DaySheet";
 import { DropChoiceMenu, type DropChoice } from "./DropChoiceMenu";
 import { barShowsTime } from "../core/shiftEvent";
@@ -43,6 +46,10 @@ export function RootView() {
   const [dayTarget, setDayTarget] = useState<string | null>(null);
   /** 予定一覧の高さ。開くときは半分(出しきれない日は、一覧の側で全画面に広げる)。日を移っても、そのまま */
   const [dayDetent, setDayDetent] = useState<Detent>("medium");
+  /** 開いている予定の編集 */
+  const [editing, setEditing] = useState<{ event: ShiftEvent; isNew: boolean; favorite?: boolean } | null>(null);
+  /** 右上の ⊕ を押して開くメニュー(開いている間、ボタンは ⊗) */
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
   /** 予定をドラッグして日付で離したときの「移動 / コピー」の選択 */
   const [dropChoice, setDropChoice] = useState<DropChoice | null>(null);
 
@@ -133,20 +140,45 @@ export function RootView() {
     }
   };
 
-  /** 予定バーのタップ: 最初のタップは、バーに触れていても日付セルの選択 */
-  const tapEvent = (_event: ShiftEvent, date: string) => {
+  /**
+   * 予定バーのタップ: 最初のタップは、バーに触れていても日付セルの選択。
+   * その日が選択済みなら、設定に合わせて予定一覧(初期設定)か、予定の編集を開く。
+   * その日の予定一覧を開いているときは、一覧の上に予定の編集を開く
+   */
+  const tapEvent = (event: ShiftEvent, date: string) => {
     if (selectedDate !== date) return tapDay(date);
-    if (eventSecondTapEdits) {
-      // 予定の編集を開く(EventEditor を移したらつなぐ)
-    } else tapDay(date);
+    if (dayTarget === date) edit(event);
+    else if (eventSecondTapEdits) edit(event);
+    else tapDay(date);
+  };
+
+  /** 日付セルの長押し: その日の予定を追加 */
+  const longPressDay = (date: string) => createEvent(date);
+
+  const createEvent = (date: string) => {
+    setSelectedDate(date);
+    setEditing({ event: newEvent(date), isNew: true });
+  };
+
+  /** 右上の ⊕ の「予定追加」。日付を選んでいればその日、なければ日付なし(未配置)の予定 */
+  const addFromHeader = () => {
+    if (selectedDate) createEvent(selectedDate);
+    else setEditing({ event: newUnplacedEvent(), isNew: true });
+  };
+
+  const edit = (event: ShiftEvent) => {
+    // 開始・締切の印は、その項目の編集を開く(TaskEditor を移したらつなぐ)
+    if (event.id.startsWith("task:")) return;
+    if (store.isOverlay(event.id)) return;
+    setEditing({ event, isNew: false });
   };
 
   const pageProps = (k: number): CalendarPageProps => ({
     anchor: mode === "month" ? Rules.addMonths(anchor, k) : Rules.addDays(anchor, 7 * k),
     startMonday, summaryOn, selectedDate,
-    onSelectDay: tapDay, onSelectEvent: () => {}, onTapEvent: tapEvent,
+    onSelectDay: tapDay, onSelectEvent: edit, onTapEvent: tapEvent,
     onDropEvent: dropEvent,
-    onSelectPayday: () => {}, onLongPressDay: () => {},
+    onSelectPayday: () => {}, onLongPressDay: longPressDay,
   });
 
   /** 予定をドラッグして日付で離した。移動するか、コピーするかを選んでもらう(よく使う予定は、いつもコピーして置く) */
@@ -206,8 +238,9 @@ export function RootView() {
             <span style={{ fontSize: 17, fontWeight: 700, whiteSpace: "nowrap" }}>{title}</span>
             <IconButton label="次へ" onClick={() => setPagerCommand({ direction: 1, id: Date.now() })}><ChevronRight size={20} color="var(--accent)" /></IconButton>
             <span style={{ flex: 1 }} />
-            <button type="button" aria-label="予定追加" style={{ width: 36, height: 36, borderRadius: "50%", background: "var(--accent)", color: "var(--on-accent)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <Plus size={20} strokeWidth={3} />
+            <button type="button" aria-label={addMenuOpen ? "閉じる" : "予定追加"} onClick={() => setAddMenuOpen(!addMenuOpen)}
+              style={{ width: 36, height: 36, borderRadius: "50%", background: "var(--accent)", color: "var(--on-accent)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <Plus size={20} strokeWidth={3} style={{ transform: `rotate(${addMenuOpen ? 45 : 0}deg)`, transition: "transform 200ms" }} />
             </button>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -252,8 +285,8 @@ export function RootView() {
           canAdd
           sharedOpen={false}
           onSelectPayday={() => {}}
-          onAdd={() => {}}
-          onEditEvent={() => {}}
+          onAdd={(d) => { setSelectedDate(d); setEditing({ event: newEvent(d), isNew: true }); }}
+          onEditEvent={edit}
           onAddTask={() => {}}
           onEditTask={() => {}}
           onOpenAnniversary={() => {}}
@@ -264,6 +297,15 @@ export function RootView() {
           onDelete={(e) => store.delete(e.id)}
           canDrag={(e) => !store.isOverlay(e.id)}
         />
+        <Sheet open={editing !== null} onClose={() => setEditing(null)} detents={["large"]}>
+          {editing && (
+            <EventEditor key={editing.event.id} original={editing.event} isNew={editing.isNew} favoriteMode={editing.favorite} />
+          )}
+        </Sheet>
+        {addMenuOpen && (
+          <AddMenu title={selectedDate ? `${Rules.ymd(selectedDate).month}月${Rules.ymd(selectedDate).day}日に予定追加` : "予定追加"}
+            onClose={() => setAddMenuOpen(false)} onAddEvent={() => { setAddMenuOpen(false); addFromHeader(); }} />
+        )}
         {dropChoice && (
           <DropChoiceMenu choice={dropChoice} onMove={() => applyDrop(false)} onCopy={() => applyDrop(true)}
             onCancel={() => { setDropChoice(null); drag.setPending(null, null); }} />
