@@ -28,10 +28,10 @@ export function DateChip({ value, onChange, min, max }: { value: string; onChang
 }
 
 /** 時刻のチップ。開いているときは紫 */
-export function TimeChip({ text, open, onClick }: { text: string; open: boolean; onClick: () => void }) {
+export function TimeChip({ text, open, onClick, dim = false }: { text: string; open: boolean; onClick: () => void; dim?: boolean }) {
   return (
     <button type="button" onClick={onClick}
-      style={{ fontSize: 17, fontVariantNumeric: "tabular-nums", padding: "6px 12px", borderRadius: 8, background: open ? "var(--accent)" : "var(--secondary-system-fill)", color: open ? "var(--on-accent)" : "var(--label)", minWidth: 70 }}>
+      style={{ fontSize: 17, fontVariantNumeric: "tabular-nums", padding: "6px 12px", borderRadius: 8, background: open ? "var(--accent)" : "var(--secondary-system-fill)", color: open ? "var(--on-accent)" : dim ? "var(--secondary-label)" : "var(--label)", minWidth: 70 }}>
       {text}
     </button>
   );

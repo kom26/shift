@@ -77,7 +77,7 @@ export function SwipeRow({ children, onDelete, enabled = true }: { children: Rea
   const g = useRef<{ x: number; y: number; base: number; active: boolean; dead: boolean } | null>(null);
   if (!enabled) return <>{children}</>;
   return (
-    <div style={{ position: "relative", overflow: "hidden" }}>
+    <div style={{ position: "relative", overflow: "hidden", background: "inherit" }}>
       <button
         type="button"
         onClick={() => {

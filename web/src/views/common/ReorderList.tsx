@@ -23,7 +23,7 @@ export function ReorderList<T>({ items, keyOf, render, editing, onMove, rowHeigh
           else if (dragging.from > target && i < dragging.from && i >= target) shift = rowHeight;
         }
         return (
-          <div key={keyOf(t)} style={{ position: "relative", transform: `translateY(${shift}px)`, transition: dragging && i === dragging.from ? "none" : "transform 150ms", zIndex: dragging?.from === i ? 2 : 1, background: "var(--secondary-system-grouped-background)", boxShadow: dragging?.from === i ? "0 2px 10px rgb(0 0 0 / 0.15)" : "none" }}>
+          <div key={keyOf(t)} style={{ position: dragging ? "relative" : "static", transform: shift ? `translateY(${shift}px)` : undefined, transition: dragging && i === dragging.from ? "none" : "transform 150ms", zIndex: dragging ? (dragging.from === i ? 2 : 1) : undefined, background: "var(--secondary-system-grouped-background)", boxShadow: dragging?.from === i ? "0 2px 10px rgb(0 0 0 / 0.15)" : "none" }}>
             <div style={{ display: "flex", alignItems: "center" }}>
               <div style={{ flex: 1, minWidth: 0 }}>{render(t, i)}</div>
               {editing && (

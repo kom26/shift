@@ -1,10 +1,10 @@
-import { CalendarPlus, Plus } from "lucide-react";
+import { CalendarPlus, Flag, Plus } from "lucide-react";
 
 /**
  * 右上の ⊕ の下に出るメニュー(RootView の addMenu)。うしろを暗くして、右上のボタン(×になったもの)だけ明るいまま重ねる。
- * 「開始・締切予定追加」「AIで画像から追加」は、段階 3 で TaskEditor・画像の読み取りを移したときに足す
+ * 「AIで画像から追加」は、画像の読み取りを移したときに足す
  */
-export function AddMenu({ title, onClose, onAddEvent }: { title: string; onClose: () => void; onAddEvent: () => void }) {
+export function AddMenu({ title, onClose, onAddEvent, onAddTask }: { title: string; onClose: () => void; onAddEvent: () => void; onAddTask: () => void }) {
   const row = (icon: React.ReactNode, text: string, onClick: () => void) => (
     <button type="button" onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 48, padding: "0 14px" }}>
       <span style={{ width: 24, display: "flex", justifyContent: "center", color: "var(--accent)" }}>{icon}</span>
@@ -20,6 +20,8 @@ export function AddMenu({ title, onClose, onAddEvent }: { title: string; onClose
       </button>
       <div style={{ position: "absolute", top: "calc(var(--safe-top) + 48px)", right: 12, width: 230, borderRadius: 14, background: "var(--tertiary-system-background)", boxShadow: "0 8px 14px rgb(0 0 0 / 0.35)", overflow: "hidden" }}>
         {row(<CalendarPlus size={20} />, title, onAddEvent)}
+        <div style={{ height: 0.5, background: "var(--separator)" }} />
+        {row(<Flag size={19} />, "開始・締切予定追加", onAddTask)}
       </div>
     </div>
   );

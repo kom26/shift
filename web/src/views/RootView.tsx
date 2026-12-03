@@ -30,6 +30,9 @@ import { RestoringOverlay } from "./RestoringOverlay";
 import { FirstTutorialView } from "./tutorial/FirstTutorialView";
 import { FirstTutorial } from "./tutorial/firstTutorial";
 import { LabelManageSheet } from "./sidebar/LabelViews";
+import { TaskManageSheet } from "./sidebar/TaskManageView";
+import { TaskEditorSheet } from "./editor/TaskEditor";
+import { newTask, taskMarkerOf, type TaskItem } from "../core/taskItem";
 import { WorkplaceManageSheet } from "./sidebar/WorkplaceManageView";
 import { FilterSheet } from "./sidebar/FilterSheet";
 import { PaydaySheet } from "./sidebar/PaydaySheet";
@@ -87,6 +90,8 @@ export function RootView() {
   const [showSettings, setShowSettings] = useState(false);
   const [showWorkplaces, setShowWorkplaces] = useState(false);
   const [showLabels, setShowLabels] = useState(false);
+  const [showTasks, setShowTasks] = useState(false);
+  const [taskEditing, setTaskEditing] = useState<{ task: TaskItem; isNew: boolean } | null>(null);
   const [showFilter, setShowFilter] = useState(false);
   const [showCreateCalendar, setShowCreateCalendar] = useState(false);
   /** 参加の確認。招待コードを持たせて開く */
@@ -393,8 +398,13 @@ export function RootView() {
   };
 
   function edit(event: ShiftEvent) {
-    // 開始・締切の印は、その項目の編集を開く(TaskEditor を移したらつなぐ)
-    if (event.id.startsWith("task:")) return;
+    // 開始・締切の印は、その項目の編集を開く
+    const marker = taskMarkerOf(event);
+    if (marker || event.id.startsWith("task:")) {
+      const t = marker ? store.task(marker.taskId) : undefined;
+      if (t) setTaskEditing({ task: t, isNew: false });
+      return;
+    }
     ownEditFromShared.current = false;
     // 共有に出した自分の予定は、共有カレンダーを開いたままでも、自分の予定として直せる
     if (sharedView.isOpen) {
@@ -655,8 +665,8 @@ export function RootView() {
             onSelectPayday={(d) => window.setTimeout(() => setPaydayTarget(d), 350)}
             onAdd={createEvent}
             onEditEvent={edit}
-            onAddTask={() => {}}
-            onEditTask={() => {}}
+            onAddTask={(d) => setTaskEditing({ task: newTask(undefined, d), isNew: true })}
+            onEditTask={(t) => setTaskEditing({ task: t, isNew: false })}
             onOpenAnniversary={(id, date) => setAnnivTarget({ id, asOf: date })}
             onStep={stepDay}
             detent={dayDetent}
@@ -689,11 +699,13 @@ export function RootView() {
             )
           )}
         </Sheet>
+        <TaskEditorSheet target={taskEditing} onClose={() => setTaskEditing(null)} />
         <SharedEventDetailSheet eventId={sharedDetail} onClose={() => setSharedDetail(null)} onEventSaved={eventSaved} />
         <PaydaySheet date={paydayTarget} onClose={() => setPaydayTarget(null)} />
         <FilterSheet open={showFilter} onClose={() => setShowFilter(false)} />
         <WorkplaceManageSheet open={showWorkplaces} onClose={() => setShowWorkplaces(false)} />
         <LabelManageSheet open={showLabels} onClose={() => setShowLabels(false)} />
+        <TaskManageSheet open={showTasks} onClose={() => setShowTasks(false)} />
         <SettingsSheet open={showSettings} onClose={() => setShowSettings(false)} account={<AccountSection />} anniversaries={() => <AnniversaryListView />} />
         <CalendarCreateSheet open={showCreateCalendar} onClose={() => setShowCreateCalendar(false)} />
         <CalendarJoinSheet code={joinTarget} onClose={() => {
@@ -755,12 +767,14 @@ export function RootView() {
             <DrawerDivider />
             <DrawerRow title="職場の管理" icon={drawerIcons.briefcase} onClick={() => closeDrawer(() => setShowWorkplaces(true))} />
             <DrawerRow title="ラベルの管理" icon={drawerIcons.tag} onClick={() => closeDrawer(() => setShowLabels(true))} />
+            <DrawerRow title="タスク・開始・締切管理" icon={drawerIcons.checklist} onClick={() => closeDrawer(() => setShowTasks(true))} />
             <DrawerRow title="設定" icon={drawerIcons.settings} onClick={() => closeDrawer(() => setShowSettings(true))} />
           </>
         } />
         {addMenuOpen && (
           <AddMenu title={selectedDate ? `${Rules.ymd(selectedDate).month}月${Rules.ymd(selectedDate).day}日に予定追加` : "予定追加"}
-            onClose={() => setAddMenuOpen(false)} onAddEvent={() => { setAddMenuOpen(false); addFromHeader(); }} />
+            onClose={() => setAddMenuOpen(false)} onAddEvent={() => { setAddMenuOpen(false); addFromHeader(); }}
+            onAddTask={() => { setAddMenuOpen(false); setTaskEditing({ task: newTask(undefined, selectedDate ?? Rules.today()), isNew: true }); }} />
         )}
         {dropChoice && (
           <DropChoiceMenu choice={dropChoice} onMove={() => applyDrop(false)} onCopy={() => applyDrop(true)}

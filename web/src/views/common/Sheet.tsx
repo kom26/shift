@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 /**
@@ -22,7 +22,8 @@ export function useSheet(): SheetCtx {
   return c;
 }
 
-let openCount = 0;
+/** 開いた順の番号。あとから開いたシートほど上に重ねる(作られた順ではなく、開いた順) */
+let openSeq = 0;
 
 export function Sheet({
   open, onClose, children, detents = ["large"], detent: controlled, onDetentChange,
@@ -52,9 +53,11 @@ export function Sheet({
   };
   // 開くとき・閉じるときの動き
   const [mounted, setMounted] = useState(open);
+  const [depth, setDepth] = useState(() => (open ? ++openSeq : 0));
   const [shown, setShown] = useState(false);
   useLayoutEffect(() => {
     if (open) {
+      setDepth(++openSeq);
       setMounted(true);
       requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
     } else if (mounted) {
@@ -64,8 +67,6 @@ export function Sheet({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
-  const [depth] = useState(() => ++openCount);
-  useEffect(() => () => void openCount--, []);
 
   const [dragY, setDragY] = useState(0);
   const g = useRef<{ y: number; started: boolean } | null>(null);

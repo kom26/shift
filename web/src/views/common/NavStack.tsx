@@ -42,7 +42,7 @@ function Page({ children, leaving }: { children: ReactNode; leaving: boolean }) 
   return (
     <div
       style={{
-        position: "absolute", inset: 0, background: "inherit", display: "flex", flexDirection: "column",
+        position: "absolute", inset: 0, zIndex: 10, background: "inherit", display: "flex", flexDirection: "column",
         backgroundColor: "var(--system-grouped-background)",
         transform: `translateX(${entered && !leaving ? 0 : 100}%)`, transition: "transform 280ms cubic-bezier(0.2, 0.9, 0.3, 1)",
         boxShadow: "-4px 0 12px rgb(0 0 0 / 0.08)",
