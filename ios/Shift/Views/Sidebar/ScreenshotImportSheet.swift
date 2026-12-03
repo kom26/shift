@@ -932,6 +932,8 @@ struct ScreenshotImportSheet: View {
 
     private func add() {
         let chosen = lines.filter { isImported($0) }
+        // 差し替えの件数は、いまの予定を消す前に数える(消したあとは、重なる予定が無くなって 0 件になってしまう)
+        let replaced = chosen.filter { choice($0) == .replace && !duplicates(of: $0).isEmpty }.count
         // 「置き換える」を選んだ日は、先に、いまの予定を消す
         for line in chosen where choice(line) == .replace {
             // 消すのは、同じ日に始まる予定だけ(前の日から続く予定は、残す)
@@ -941,7 +943,6 @@ struct ScreenshotImportSheet: View {
         // 休みと読み取った日に残っていた予定は、「消す」を選んだ日だけ消す
         let removed = offLines.filter { offChoices[$0.id] == .remove }
         removed.forEach { line in leftovers(of: line).forEach { store.delete(id: $0.id) } }
-        let replaced = chosen.filter { choice($0) == .replace && !duplicates(of: $0).isEmpty }.count
         // 直した予定は、直した内容のまま。それ以外は、まとめて設定から作る
         let events = chosen.flatMap { line -> [ShiftEvent] in
             if let e = edited[line.id] { return [e] }
