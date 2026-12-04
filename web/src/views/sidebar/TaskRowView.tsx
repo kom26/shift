@@ -24,7 +24,9 @@ export function AttachmentIcons({ imageId, url, onOpenImage }: { imageId?: strin
   const dest = url ? linkDestination(url) : null;
   const [viewing, setViewing] = useState(false);
   const icon = (node: React.ReactNode, label: string, onClick: () => void) => (
+    // 行のタップ(指を離したときに編集を開く)や長押し・スワイプに、アイコンのタップを渡さない
     <button type="button" aria-label={label} onClick={(e) => { e.stopPropagation(); onClick(); }}
+      onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
       style={{ width: 36, height: 40, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--secondary-label)", flex: "none" }}>
       {node}
     </button>
