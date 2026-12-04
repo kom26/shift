@@ -325,10 +325,10 @@ export function SharedEventEditor({ event: e0, isNew, flow, session: givenSessio
               </>
             )}
           </Section>
-          {/* 共有カレンダーの中で作った予定だけ、メモ・画像・URL を付けられる。通知は段階 4 で移す */}
+          {/* 共有カレンダーの中で作った予定だけ、メモ・画像・URL を付けられる。通知は PWA 版では付けない(Android のアプリで作る) */}
           {Shared.isCalendarOwned(e0) && (
             <AttachmentFields memo={memo} setMemo={setMemo} url={url} setUrl={setUrl} imageId={imageId} setImageId={setImageId}
-              outsideTap={outsideTap} session={attachments} calendarId={attachmentCalendarId ?? undefined} reminderChip={null} />
+              outsideTap={outsideTap} session={attachments} calendarId={attachmentCalendarId ?? undefined} />
           )}
           {failed && <Section><Row last><span style={{ color: "var(--system-red)" }}>保存できませんでした。通信を確認してください。</span></Row></Section>}
           {/* 最後に変えた人と時刻は、削除の見出しにして、行を取らないようにする */}

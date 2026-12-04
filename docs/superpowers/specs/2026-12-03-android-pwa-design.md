@@ -15,7 +15,7 @@ iPhone 版と同じアカウント・同じ共有カレンダーを、そのま�
 | 置き場所 | `shift-palette.web.app`(Firebase Hosting。`hosting/public`)。`/join/…` の招待リンクも PWA で開く |
 | 古い Web 版 | `kom26.github.io/shift` は新しい URL への案内ページにする。古い予定(localStorage)の引き継ぎはしない |
 | ログイン | Google と Apple。ログインしなくても端末の中だけで使える(iOS と同じ) |
-| 通知 | 予定の○分前の通知は、Cloud Functions の定期実行 + Web Push で送る(段階 4) |
+| 通知 | PWA 版では作らない(2026-12-04 に決定)。Android に出すときに、アプリの側で作る(下の「Android のアプリで作ること」) |
 | アラーム・ウィジェット | PWA では作れない。入口(メニュー・設定・日の印)ごと出さない |
 | 技術 | Vite + React + TypeScript。テストは Vitest |
 | 移植の方針 | 見た目・挙動(セーフエリア、ダークモード、フォント、アニメーション、スワイプ、長押しドラッグなど)は、なるべく全部そのまま移す。簡略化しない。Web の制約で変わる所は、その都度ユーザーに伝える |
@@ -71,8 +71,15 @@ hosting/public/              Firebase Hosting(ビルドで web/ の出力に置�
 ### 段階 3:そのほか
 ラベル(`EventLabel`、`LabelViews`、`LabelBulk`)、タスク(`TaskItem`、`TaskEditor`、`TaskManageView`、`TaskTag`)、記念日(`Anniversary*`)、お気に入り、`UnplacedArea`、`FilterSheet`、スクショ読み取り(`ScreenshotImportSheet`、`ReadingScanView`、`DupChoiceSheet`、`ReadDoneView`、`ScreenshotReader`)、読み取った行から予定を作る処理(`ShiftLineImport`)、`DaySpanSheet`、写真(`AttachmentFields`、`AttachmentCloud`、`PhotoAlbumView`)、アップデートのお知らせ
 
-### 段階 4:通知
-`EventReminder`、`ReminderMath`、`ReminderText`、`ReminderPickerSheet`、`ReminderSection` を移す。端末の Web Push の購読を Firestore に置き、Functions の定期実行(毎分)で、時刻の来た通知を送る
+### 段階 4:通知(やめた)
+PWA 版では通知を作らない(2026-12-04 に決定)。編集画面の「+ 通知」のチップも出さない。iPhone で付けた通知は、消さずに持ち回る。
+
+### Android のアプリで作ること(メモ)
+Android に出すときに、アプリの側で作る:
+- 予定・開始締切・共有カレンダーの予定の通知(iOS の `EventReminder`・`ReminderMath`・`ReminderText`・`ReminderService`・`SharedReminders`・`ReminderSection`・`ReminderPickerSheet`・`TimeWheelField` と同じもの)
+- 端末に先に入れておく形(iOS と同じ。近いものから 50 件)で作れるなら、サーバーからの送信は要らない
+- 届く時刻と文言の計算は、`web/src/core/reminderMath.ts`・`reminderText.ts`・`reminderUpcoming.ts` と `web/src/sync/sharedReminders.ts` に移してあり、iOS と同じテストを通している(`web/src/core/__tests__/reminders.test.ts`)。アプリが Web の画面を使うなら、そのまま使える
+- Web Push で送る形も一度作ってある(コミット f1a6c9b。取り消しは、その次のコミット)。端末が users/{uid}/pushDevices に「届ける時刻と文言」を預け、Functions が毎分送る形
 
 ## 確認のしかた
 
@@ -85,6 +92,5 @@ hosting/public/              Firebase Hosting(ビルドで web/ の出力に置�
 1. Firebase コンソールで Web アプリを登録し、設定値(apiKey など)を渡す
 2. 認証の許可ドメインに `shift-palette.web.app` を入れ、Google ログインを有効にする
 3. Apple Developer で Services ID と戻り先 URL を登録し、Firebase の Apple ログインに設定する
-4. (段階 4)Web Push 用の VAPID キーを作る
 
 設定値が届くまでは、Firebase の設定を `.env` から読む形にして、ログインしない状態(端末の中だけ)で作り進める。

@@ -112,8 +112,6 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
   const hours = Rules.workHoursOn(startDateText, startTime, endDateText, endTime, allDay, effectiveBreak);
   const showsNightPicker = !allDay && effectiveBreak >= 1 && PayCalculator.nightMinutesOn(startDateText, startTime, endDateText, endTime) > 0;
   const canSave = title.trim().length > 0;
-  /** 通知を付けられるか(日付のある予定だけ。よく使う予定・画像取り込みの確認では付けない)。通知は段階 4 で移す */
-  const canRemind = false && !favoriteMode && !onCommit && hasDate;
 
   const build = (): ShiftEvent => {
     const e: ShiftEvent = { ...original };
@@ -149,6 +147,7 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
     if (adj) e.adjustment = adj; else delete e.adjustment;
     const dw = Number(dailyWageText) || 0;
     if (dw) e.dailyWage = dw; else delete e.dailyWage;
+    // 通知は PWA 版では付けない(Android のアプリで作る)。iPhone で付けた通知は、消さずにそのまま持ち回る
     delete e.reminders;
     if (!favoriteMode && original.reminders?.length) e.reminders = original.reminders;
     return e;
@@ -542,7 +541,7 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
             )
           )}
           <AttachmentFields memo={memo} setMemo={setMemo} url={url} setUrl={setUrl} imageId={imageId} setImageId={setImageId}
-            outsideTap={outsideTap} session={session} reminderChip={canRemind ? () => {} : null} />
+            outsideTap={outsideTap} session={session} />
           {!favoriteMode && !onCommit && (
             <Section>
               <ToggleRow label="よく使う予定にも登録" checked={registerFavorite} onChange={setRegisterFavorite} last />

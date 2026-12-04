@@ -82,7 +82,7 @@ export function TaskEditor({ original, isNew, onCommit }: { original: TaskItem; 
     if (st) t.startTime = st; else delete t.startTime;
     if (dates.due) t.dueDate = dates.due; else delete t.dueDate;
     if (dt) t.dueTime = dt; else delete t.dueTime;
-    // 通知は段階 4 で移す。それまでは、すでにある通知をそのまま持ち回る
+    // 通知は PWA 版では付けない(Android のアプリで作る)。iPhone で付けた通知は、消さずにそのまま持ち回る
     if (original.reminders?.length) t.reminders = original.reminders; else delete t.reminders;
     return t;
   };
@@ -275,7 +275,7 @@ export function TaskEditor({ original, isNew, onCommit }: { original: TaskItem; 
             </Section>
           )}
           <AttachmentFields memo={memo} setMemo={setMemo} url={url} setUrl={setUrl} imageId={imageId} setImageId={setImageId}
-            outsideTap={outsideTap} session={session} reminderChip={null} />
+            outsideTap={outsideTap} session={session} />
           {!isNew && !onCommit && (
             <Section>
               <Row onClick={() => void remove()} last><span style={{ color: "var(--system-red)" }}>削除</span></Row>

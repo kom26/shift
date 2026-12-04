@@ -15,7 +15,7 @@ const kindLabel: Record<Kind, string> = { memo: "メモ", image: "画像", url: 
  * 編集画面の「+ メモ  + 画像  + URL」のチップと、押すと開く欄(AttachmentFields)。
  * 空のまま別のチップを押す、または欄の外をタップすると、空の欄は閉じる。中身がある欄は開いたまま
  */
-export function AttachmentFields({ memo, setMemo, url, setUrl, imageId, setImageId, outsideTap, session, calendarId, reminderChip }: {
+export function AttachmentFields({ memo, setMemo, url, setUrl, imageId, setImageId, outsideTap, session, calendarId }: {
   memo: string; setMemo: (v: string) => void;
   url: string; setUrl: (v: string) => void;
   imageId: string | undefined; setImageId: (v: string | undefined) => void;
@@ -23,8 +23,6 @@ export function AttachmentFields({ memo, setMemo, url, setUrl, imageId, setImage
   outsideTap: number;
   session: AttachmentSession;
   calendarId?: string;
-  /** 「+ 通知」のチップを押したとき(null ならチップを出さない) */
-  reminderChip: (() => void) | null;
 }) {
   const [openKinds, setOpenKinds] = useState<Set<Kind>>(() => {
     const s = new Set<Kind>();
@@ -113,9 +111,8 @@ export function AttachmentFields({ memo, setMemo, url, setUrl, imageId, setImage
 
   return (
     <>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: closed.length || reminderChip ? "20px 2px 0" : 0 }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: closed.length ? "20px 2px 0" : 0 }}>
         {closed.map((k) => chip("+ " + kindLabel[k], () => open(k)))}
-        {reminderChip && chip("+ 通知", reminderChip)}
       </div>
       {openKinds.has("memo") && (
         <Section header="メモ">
