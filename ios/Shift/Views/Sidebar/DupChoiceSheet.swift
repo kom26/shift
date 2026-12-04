@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 読み取った予定と、同じ日・同じ職場(職場がなければ同じラベル)のいまの予定が重なるときの扱い
+/// 読み取った予定と、同じ日・同じ職場(職場がなければ同じラベル)のいまの予定が重なるときの扱い(確認の一覧で、その場で選ぶ)
 enum DupChoice: String, CaseIterable {
     /// いまの予定を残す(読み取った予定は追加しない)
     case keep
@@ -16,59 +16,6 @@ enum OffChoice: String, CaseIterable {
     case keep
     /// カレンダーの予定を消す(シフトから外れた)
     case remove
-}
-
-/// その日だけの重複の確認。「どちらの予定を残しますか?」に、いまの予定と読み取った予定を、カレンダーのマスの見え方で並べて選ぶ
-struct DupChoiceSheet: View {
-    let dateText: String
-    /// 職場がなくラベルでの重複か
-    let byLabel: Bool
-    let existing: [ShiftEvent]
-    let incoming: ShiftEvent
-    @Binding var choice: DupChoice
-    @Environment(\.dismiss) private var dismiss
-
-    private var sameTime: Bool {
-        existing.contains { $0.allDay == incoming.allDay && $0.startTime == incoming.startTime && $0.endTime == incoming.endTime }
-    }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Text(byLabel ? "同じ日に同じラベルの予定が既にあります。" : "同じ日に同じ職場の予定が既にあります。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .listRowBackground(Color.clear)
-                }
-                Section {
-                    ChoiceRow(title: "いまの予定", sub: "読み取った予定は追加しません", on: choice == .keep) {
-                        ForEach(existing) { e in ChoicePreview(event: e) }
-                    } action: { choice = .keep }
-                    ChoiceRow(title: "取り込んだ予定", sub: "いまの予定を消して、読み取った予定を入れます", on: choice == .replace) {
-                        ChoicePreview(event: incoming)
-                    } action: { choice = .replace }
-                    ChoiceRow(title: "どちらの予定も残す", sub: "両方とも、カレンダーに入ります", on: choice == .both) {
-                        EmptyView()
-                    } action: { choice = .both }
-                } header: {
-                    Text("どちらの予定を残しますか?")
-                        .font(.app(15, weight: .bold))
-                        .foregroundStyle(.primary)
-                        .textCase(nil)
-                } footer: {
-                    if sameTime {
-                        Text("時間も同じです").font(.app(11, weight: .bold)).foregroundStyle(.red)
-                    }
-                }
-            }
-            .navigationTitle(dateText + "の重複")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完了") { dismiss() } } }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationBackground(Color(.systemGroupedBackground))
-    }
 }
 
 /// 読み取った表では休みなのに、カレンダーに予定が残っている日の確認。いまの予定(残す)か、取り込んだ予定(休み = 消す)かを選ぶ
