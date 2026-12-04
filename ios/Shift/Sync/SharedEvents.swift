@@ -665,6 +665,13 @@ final class SharedViewState {
             rebuild()
         }
         rebuildOverlay()
+        refreshWidget()
+    }
+
+    /// 色・表記を変えたら、ウィジェットに渡す共有カレンダーの中身も作り直す
+    private func refreshWidget() {
+        guard let store = mainStore else { return }
+        Task { await WidgetSharedFeed.refresh(store: store, calendars: calendars.calendars, sharedView: self) }
     }
 
     /// 開いている共有カレンダーの予定を、色を変える単位(colorKey)ごとにまとめる。
@@ -707,6 +714,7 @@ final class SharedViewState {
         overrides = map
         rebuild()
         rebuildOverlay()
+        refreshWidget()
     }
 
     // MARK: バーの表示(予定名 / 時間。この端末の、共有カレンダー上だけ)
@@ -735,6 +743,7 @@ final class SharedViewState {
             rebuild()
         }
         rebuildOverlay()
+        refreshWidget()
     }
 
     private static func loadTimeModes(defaults: UserDefaults) -> [String: [String: Bool]] {
@@ -1034,8 +1043,14 @@ final class SharedViewState {
         let annivs = (try? await anniversaryBacking?.fetchAnniversaries(calendarId: calendar.id)) ?? []
         let members = await calendars.members(of: calendar) ?? []
         let look = OvernightDisplay.load(calendar.id, defaults: defaults)
+        // この端末で変えた職場・ラベルの色と表記を、アプリの共有カレンダーと同じように使う
+        let colors = Self.loadOverrides(defaults: defaults)[calendar.id] ?? [:]
+        let modes = Self.loadTimeModes(defaults: defaults)[calendar.id] ?? [:]
+        let shown = list.map {
+            look.apply($0.shiftEvent(color: Self.resolvedColor($0, in: colors), showsTime: modes[Self.colorKey(for: $0)]))
+        }
         return WidgetSharedCalendar(id: calendar.id, name: calendar.name, icon: calendar.icon,
-                                    events: list.map { look.apply($0.shiftEvent()) }, anniversaries: annivs.map(\.anniversary),
+                                    events: shown, anniversaries: annivs.map(\.anniversary),
                                     sharedWorkplaceIds: calendar.mySharedKeys.filter { $0.hasPrefix("w:") }.map { String($0.dropFirst(2)) },
                                     eventOwners: Dictionary(list.filter { !$0.isCalendarOwned }.map { ($0.id, $0.ownerUid) }, uniquingKeysWith: { a, _ in a }),
                                     members: Dictionary(members.map { ($0.id, WidgetMember(name: $0.displayName, avatar: $0.avatar)) },
