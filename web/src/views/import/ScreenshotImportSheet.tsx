@@ -14,7 +14,7 @@ import { EventEditor } from "../editor/EventEditor";
 import { TaskEditorSheet } from "../editor/TaskEditor";
 import { WorkLabelSheet } from "../sidebar/WorkLabelSheet";
 import { DaySpanSheet } from "./DaySpanSheet";
-import { DupChoiceSheet, OffChoiceSheet, type DupChoice, type OffChoice } from "./DupChoiceSheet";
+import { OffChoiceSheet, type DupChoice, type OffChoice } from "./DupChoiceSheet";
 import { ReadDoneView } from "./ReadDoneView";
 import { ReadingScanView } from "./ReadingScanView";
 
@@ -98,9 +98,10 @@ function ImportBody({ onMessage, onAddedTasks, step, setStep }: {
   /** 24時をこえる時間の取り込み方(確認のシートで選ぶ) */
   const [spanChoices, setSpanChoices] = useState<OvernightChoices>(defaultOvernightChoices());
   const [showSpanSheet, setShowSpanSheet] = useState(false);
-  /** 重複する予定の扱い(読み取った日の id から引ける。選んでいなければ、どちらも残す) */
+  /** 重複する予定の扱い(読み取った日の id から引ける)。重複のある日は、確定の前に必ず選んでもらう */
   const [dupChoices, setDupChoices] = useState<Record<string, DupChoice>>({});
-  const [dupTarget, setDupTarget] = useState<string | null>(null);
+  /** 重複のある日で、最後に選んだ「取り込む」側の選び方(チェックを付け直したときに戻す) */
+  const [lastIncoming, setLastIncoming] = useState<Record<string, "replace" | "both">>({});
   /** 休みの日に、カレンダーに残っている予定をどうするか(行ごと。未選択は残す) */
   const [offChoices, setOffChoices] = useState<Record<string, OffChoice>>({});
   const [offTarget, setOffTarget] = useState<string | null>(null);
@@ -119,13 +120,24 @@ function ImportBody({ onMessage, onAddedTasks, step, setStep }: {
   const workplace = store.workplaces.find((w) => w.id === workplaceId) ?? null;
   const label = store.label(labelId) ?? null;
   const resolved = (l: ShiftLine) => ShiftLineImport.resolved(l, spanChoices);
-  const choice = (l: ShiftLine): DupChoice => dupChoices[shiftLineId(l)] ?? "both";
+  /** 重複のある日の選び方(まだ選んでいなければ undefined) */
+  const choice = (l: ShiftLine): DupChoice | undefined => dupChoices[shiftLineId(l)];
 
   /** その日の予定(直していれば、直した内容。そうでなければ、まとめて設定から作る) */
   const draft = (l: ShiftLine): ShiftEvent | null => edited[shiftLineId(l)] ?? ShiftLineImport.events([resolved(l)], title, workplace, label, store)[0] ?? null;
 
-  /** この行を取り込むか(チェックが入っていて、「いまの予定を残す」を選んでいない) */
-  const isImported = (l: ShiftLine) => included.has(shiftLineId(l)) && !l.off && choice(l) !== "keep";
+  /**
+   * この行を取り込むか。重複のある日は、「取り込んだ予定」か「両方残す」を選んだとき。
+   * それ以外の日は、チェックが入っているとき
+   */
+  const isImported = (l: ShiftLine) => {
+    if (l.off) return false;
+    if (isDupLine(l)) {
+      const c = choice(l);
+      return c === "replace" || c === "both";
+    }
+    return included.has(shiftLineId(l));
+  };
 
   /** その日に始まる、同じ職場(なければ同じラベル)の予定。バーの開始日が同じ予定だけが対象(前の日から続く予定は数えない) */
   const sameGroupEvents = (date: string, wid: string | undefined, lid: string | undefined): ShiftEvent[] =>
@@ -149,8 +161,14 @@ function ImportBody({ onMessage, onAddedTasks, step, setStep }: {
   /** 休みと読み取った日に、カレンダーに残っている同じ職場(職場を選んでいなければ同じラベル)の予定 */
   const leftovers = (l: ShiftLine): ShiftEvent[] => (l.off ? sameGroupEvents(l.date, workplaceId, workplaceId ? undefined : labelId) : []);
 
-  /** 重複のある日(取り込む行だけ。読み取れなかった日は、時間を入れるまで数えない) */
-  const dupLines = lines.filter((l) => included.has(shiftLineId(l)) && !(l.missing && !edited[shiftLineId(l)]) && duplicates(l).length > 0);
+  /** 重複のある日か(読み取れなかった日は、時間を入れるまで数えない) */
+  function isDupLine(l: ShiftLine): boolean {
+    return !l.off && !(l.missing && !edited[shiftLineId(l)]) && duplicates(l).length > 0;
+  }
+  /** 重複のある日 */
+  const dupLines = lines.filter(isDupLine);
+  /** 重複のある日のうち、まだ選んでいない日の数(選ぶまで確定できない) */
+  const undecidedCount = dupLines.filter((l) => choice(l) === undefined).length;
   /** 休みなのに、カレンダーに予定が残っている日 */
   const offLines = lines.filter((l) => leftovers(l).length > 0);
   const overnightGroups = useMemo(() => ShiftLineImport.overnightGroups(lines), [lines]);
@@ -169,7 +187,7 @@ function ImportBody({ onMessage, onAddedTasks, step, setStep }: {
   const plainAddCount = addCount - replaceCount;
   /** 休みの日に残っていた予定を消す件数(日の数) */
   const removeCount = offLines.filter((l) => offChoices[shiftLineId(l)] === "remove").length;
-  const canAdd = (addCount > 0 || removeCount > 0) && missingTitleCount === 0;
+  const canAdd = (addCount > 0 || removeCount > 0) && missingTitleCount === 0 && undecidedCount === 0;
   /** すべて「取り込んだ予定を優先」になっているか(一括のボタンを押せなくする) */
   const allPreferIncoming = dupLines.every((l) => dupChoices[shiftLineId(l)] === "replace") && offLines.every((l) => offChoices[shiftLineId(l)] === "remove");
   /** 読み取れなかった日のうち、まだ時間を入れていない日の数 */
@@ -309,8 +327,6 @@ function ImportBody({ onMessage, onAddedTasks, step, setStep }: {
     );
   } else body = mode === "tasks" ? taskReviewView() : reviewView();
 
-  const dupLine = dupTarget ? lines.find((l) => shiftLineId(l) === dupTarget) : undefined;
-  const dupIncoming = dupLine ? draft(dupLine) : null;
   const offLine = offTarget ? lines.find((l) => shiftLineId(l) === offTarget) : undefined;
 
   return (
@@ -334,11 +350,6 @@ function ImportBody({ onMessage, onAddedTasks, step, setStep }: {
           }
           return e;
         }} />
-      <DupChoiceSheet onClose={() => setDupTarget(null)}
-        target={dupLine && dupIncoming ? {
-          dateText: dateText(resolved(dupLine).date), byLabel: dupIncoming.workplaceId === undefined, existing: duplicates(dupLine), incoming: dupIncoming,
-          choice: choice(dupLine), onChoose: (c) => setDupChoices((m) => ({ ...m, [shiftLineId(dupLine)]: c })),
-        } : null} />
       <OffChoiceSheet onClose={() => setOffTarget(null)}
         target={offLine ? {
           dateText: dateText(offLine.date), byLabel: workplaceId === undefined, existing: leftovers(offLine), date: offLine.date,
@@ -568,6 +579,7 @@ function ImportBody({ onMessage, onAddedTasks, step, setStep }: {
                   <button type="button" disabled={allPreferIncoming}
                     onClick={() => {
                       setDupChoices((m) => ({ ...m, ...Object.fromEntries(dupLines.map((l) => [shiftLineId(l), "replace" as DupChoice])) }));
+                      setLastIncoming((m) => ({ ...m, ...Object.fromEntries(dupLines.map((l) => [shiftLineId(l), "replace" as const])) }));
                       setOffChoices((m) => ({ ...m, ...Object.fromEntries(offLines.map((l) => [shiftLineId(l), "remove" as OffChoice])) }));
                       haptic("medium");
                     }}
@@ -600,7 +612,7 @@ function ImportBody({ onMessage, onAddedTasks, step, setStep }: {
         </div>
         <div style={bottomBar}>
           <button type="button" disabled={!canAdd} onClick={add} style={bigButton(canAdd)}>
-            {addCount === 0 && removeCount === 0 ? "追加する予定がありません" : missingTitleCount > 0 ? `タイトル未入力が${missingTitleCount}件あります` : (
+            {undecidedCount > 0 ? `選んでいない日が${undecidedCount}日あります` : addCount === 0 && removeCount === 0 ? "追加する予定がありません" : missingTitleCount > 0 ? `タイトル未入力が${missingTitleCount}件あります` : (
               // 確定ボタンの中身。追加・差替え・削除の 3 つを、いつも出す(0 件は薄く)
               <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 {([["追加", plainAddCount], ["差替え", replaceCount], ["削除", removeCount]] as const).map(([t, n]) => (
@@ -657,7 +669,7 @@ function ImportBody({ onMessage, onAddedTasks, step, setStep }: {
           <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, fontSize: 15, color: "var(--secondary-label)" }}>
             <CircleMinus size={18} color="var(--tertiary-label)" />
             {dateCell(l.date)}
-            <span>休み(追加しない)</span>
+            <span>休み</span>
           </div>
           {leftovers(l).length > 0 && (
             <div style={{ paddingLeft: 30, paddingBottom: 8 }}>
@@ -667,34 +679,127 @@ function ImportBody({ onMessage, onAddedTasks, step, setStep }: {
         </ListRow>
       );
     }
-    const c = dupChoices[id];
+    if (isDupLine(l)) return dupRow(l, last);
+    return (
+      <ListRow key={id} last={last}>
+        {/* 左のチェックで、追加する・しないを切り替える */}
+        <CheckBox on={on} onClick={() => setIncluded((s) => toggled(s, id))} />
+        {/* 予定をタップすると、予定追加と同じ画面で直せる */}
+        <button type="button" onClick={openEditor}
+          style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, minHeight: 40, fontSize: 15, textAlign: "left", color: on ? "var(--label)" : "var(--secondary-label)" }}>
+          {dateCell(resolved(l).date)}
+          <span style={{ textDecoration: on ? "none" : "line-through", whiteSpace: "nowrap" }}>{timeText(l)}</span>
+          {l.name && <span style={{ fontSize: 11, color: "var(--secondary-label)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{l.name}</span>}
+          <span style={{ flex: 1 }} />
+          {needsTitle(l) && <Badge text="タイトル未入力" color="var(--system-red)" />}
+          {edited[id] && <Badge text="修正済み" color="var(--accent)" />}
+          <ChevronRight size={14} strokeWidth={2.75} color="var(--tertiary-label)" style={{ flex: "none" }} />
+        </button>
+      </ListRow>
+    );
+  }
+
+  /**
+   * 同じ日に、同じ職場(職場がなければ同じラベル)の予定がある行。いまの予定と取り込んだ予定を並べ、その場で残し方を選ぶ。
+   * まだ選んでいないあいだは、チェック欄の場所に ⚠️ と、日付の右に黄色の案内を出す。
+   * 選ぶと ⚠️ はチェック欄になる(「いまの予定」はチェックなし、「取り込んだ予定」「両方残す」はチェックあり)
+   */
+  function dupRow(l: ShiftLine, last: boolean) {
+    const id = shiftLineId(l);
+    const c = choice(l);
+    const incoming = draft(l);
+    const existing = duplicates(l);
+    const sameTime = !!incoming && existing.some((e) => sameTimeAs(e, incoming));
+    const byLabel = incoming?.workplaceId === undefined;
+    const openEditor = () => {
+      if (incoming) setLineEdit({ id, event: incoming });
+    };
+    const choose = (k: DupChoice) => {
+      setDupChoices((m) => ({ ...m, [id]: k }));
+      if (k !== "keep") setLastIncoming((m) => ({ ...m, [id]: k }));
+      haptic("selection");
+    };
+    // チェックを外すと「いまの予定」、付けると前に選んでいた取り込み方(なければ「両方残す」)
+    const toggle = () => choose(c === "keep" ? lastIncoming[id] ?? "both" : "keep");
     return (
       <ListRow key={id} last={last} column>
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-          {/* 左のチェックで、追加する・しないを切り替える */}
-          <CheckBox on={on} onClick={() => setIncluded((s) => toggled(s, id))} />
-          {/* 予定をタップすると、予定追加と同じ画面で直せる */}
+          {c === undefined ? (
+            <span aria-label="まだ選んでいません" style={{ width: 36, height: 40, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
+              <TriangleAlert size={21} color="#fff" fill="var(--system-orange)" />
+            </span>
+          ) : (
+            <CheckBox on={c !== "keep"} onClick={toggle} />
+          )}
           <button type="button" onClick={openEditor}
-            style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, minHeight: 40, fontSize: 15, textAlign: "left", color: on ? "var(--label)" : "var(--secondary-label)" }}>
-            {dateCell(resolved(l).date)}
-            <span style={{ textDecoration: !on || choice(l) === "keep" ? "line-through" : "none", whiteSpace: "nowrap" }}>{timeText(l)}</span>
-            {l.name && <span style={{ fontSize: 11, color: "var(--secondary-label)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{l.name}</span>}
+            style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, minHeight: 40, fontSize: 15, textAlign: "left" }}>
+            <span style={{ width: 84, flex: "none", fontWeight: 600 }}>{dateText(resolved(l).date)}</span>
+            {c === undefined && (
+              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--pay-text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+                {sameTime ? "全く同じ予定があります" : byLabel ? "同じラベルの予定があります" : "同じ職場の予定があります"}
+              </span>
+            )}
             <span style={{ flex: 1 }} />
             {needsTitle(l) && <Badge text="タイトル未入力" color="var(--system-red)" />}
             {edited[id] && <Badge text="修正済み" color="var(--accent)" />}
             <ChevronRight size={14} strokeWidth={2.75} color="var(--tertiary-label)" style={{ flex: "none" }} />
           </button>
         </div>
-        {/* 重複する予定がある行の、扱いの表示。押すと、その日だけの選択が開く */}
-        {on && duplicates(l).length > 0 && (
-          <div style={{ paddingLeft: 44, paddingBottom: 8 }}>
-            <Chip text={c === undefined ? "既に同日に予定があります" : "同日予定・" + (c === "keep" ? "いまの予定を残す" : c === "replace" ? "取り込んだ予定を残す" : "どちらも残す")}
-              decided={c === "keep" || c === "replace"} onClick={() => setDupTarget(id)} />
-          </div>
-        )}
+        <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "0 0 10px 44px" }}>
+          {existing.map((e) => (
+            <PairLine key={e.id} tag="いま" time={eventTimeText(e)} name={e.title} decided={c !== undefined} gone={c === "replace"} goneText="消す" keptText="残す" />
+          ))}
+          <PairLine tag="取込" incoming time={timeText(l)} name={l.name ?? undefined} decided={c !== undefined} gone={c === "keep"} goneText="追加しない" keptText="追加する" />
+          <DupSegmented value={c} onChange={choose} />
+          {c === undefined && <span style={{ fontSize: 11, fontWeight: 700, color: "var(--system-orange)" }}>どちらを残すか選んでください</span>}
+        </div>
       </ListRow>
     );
   }
+}
+
+/** 同じ時間の予定か(終日どうし、または開始と終了が同じ) */
+function sameTimeAs(a: ShiftEvent, b: ShiftEvent): boolean {
+  return a.allDay === b.allDay && (a.allDay || (a.startTime === b.startTime && a.endTime === b.endTime));
+}
+
+/** 予定の時間の表示(終日、または 9:00-17:00) */
+function eventTimeText(e: ShiftEvent): string {
+  return e.allDay || !e.startTime || !e.endTime ? "終日" : `${e.startTime}-${e.endTime}`;
+}
+
+/** 重複のある日の、いまの予定・取り込んだ予定の 1 行。選んだあとは、消える側に取り消し線と赤の案内、残る側に緑の案内を付ける */
+function PairLine({ tag, incoming, time, name, decided, gone, goneText, keptText }: {
+  tag: string; incoming?: boolean; time: string; name?: string; decided: boolean; gone: boolean; goneText: string; keptText: string;
+}) {
+  const tint = incoming ? "var(--accent)" : "var(--secondary-label)";
+  const struck = decided && gone;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, minWidth: 0 }}>
+      <span style={{ fontSize: 10, fontWeight: 700, width: 32, textAlign: "center", padding: "2px 0", borderRadius: 5, color: tint, background: `rgb(from ${tint} r g b / 0.16)`, flex: "none" }}>{tag}</span>
+      <span style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", textDecoration: struck ? "line-through" : "none", color: struck ? "var(--tertiary-label)" : "var(--label)" }}>{time}</span>
+      {name && <span style={{ fontSize: 11, color: "var(--secondary-label)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, textDecoration: struck ? "line-through" : "none" }}>{name}</span>}
+      {decided && <span style={{ fontSize: 11, fontWeight: 700, whiteSpace: "nowrap", flex: "none", color: gone ? "var(--system-red)" : "var(--delta-up)" }}>{gone ? goneText : keptText}</span>}
+    </div>
+  );
+}
+
+/** 重複のある日の残し方を選ぶ分割ボタン。まだ選んでいないあいだは、オレンジの枠 */
+function DupSegmented({ value, onChange }: { value: DupChoice | undefined; onChange: (v: DupChoice) => void }) {
+  const options: [string, DupChoice][] = [["いまの予定", "keep"], ["取り込んだ予定", "replace"], ["両方残す", "both"]];
+  return (
+    <div role="radiogroup" style={{ display: "flex", padding: 2, marginTop: 4, borderRadius: 9, background: "var(--tertiary-system-fill)", boxShadow: value === undefined ? "inset 0 0 0 1.5px var(--system-orange)" : "none" }}>
+      {options.map(([t, v]) => {
+        const on = v === value;
+        return (
+          <button key={v} type="button" role="radio" aria-checked={on} onClick={() => { if (!on) onChange(v); }}
+            style={{ flex: 1, minHeight: 30, borderRadius: 7, fontSize: 12, fontWeight: on ? 700 : 500, whiteSpace: "nowrap", background: on ? "var(--segment-selected, var(--system-background))" : "transparent", boxShadow: on ? "0 1px 3px rgb(0 0 0 / 0.12)" : "none", transition: "background 200ms" }}>
+            {t}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 function toggled(s: Set<string>, id: string): Set<string> {
