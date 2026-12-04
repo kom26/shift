@@ -576,8 +576,11 @@ function InviteSection({ code, calendarName, onReissue }: { code: InviteCode; ca
     <Section header="招待">
       <Row>
         <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "6px 0" }}>
-          <img src={src} alt="招待の QR コード" width={200} height={200} {...press} onContextMenu={(e) => e.preventDefault()}
-            style={{ imageRendering: "pixelated", WebkitTouchCallout: "none", userSelect: "none" } as React.CSSProperties} draggable={false} />
+          {/* 白い板に乗せて、周りに白い余白(クワイエットゾーン)をつける(ダークモードでも読み取れるように) */}
+          <div style={{ background: "#fff", padding: 14, borderRadius: 12, lineHeight: 0 }}>
+            <img src={src} alt="招待の QR コード" width={200} height={200} {...press} onContextMenu={(e) => e.preventDefault()}
+              style={{ display: "block", imageRendering: "pixelated", WebkitTouchCallout: "none", userSelect: "none" } as React.CSSProperties} draggable={false} />
+          </div>
           {notice && <span style={{ fontSize: 12, ...secondary }}>{notice}</span>}
         </div>
       </Row>
