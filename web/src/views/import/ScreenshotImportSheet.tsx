@@ -259,6 +259,7 @@ function ImportBody({ onMessage, onAddedTasks, step, setStep }: {
       setIncluded(new Set(result.filter((l) => !l.off && !l.missing).map(shiftLineId)));
       setEdited({});
       setDupChoices({});
+      setLastIncoming({});
       setOffChoices({});
       setSpanChoices(defaultOvernightChoices());
       // すぐには進まず、読み取りが終わったことを見せてから、ボタンで確認・変更の画面へ
