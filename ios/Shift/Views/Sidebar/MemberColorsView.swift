@@ -82,7 +82,7 @@ struct MemberColorDetail: View {
     let ownerUid: String?
     /// 自分の予定(共有カレンダーの上での見た目だけ変わる。自分のカレンダーの色は変わらない)
     var isMe = false
-    /// まとめて変える色(開いたときは、種類 1 の今の色)。「この色にまとめる」を押すまで、変えない
+    /// まとめて変える色(開いたときは、種類 1 の今の色)。色を選んだら、すぐにまとめて変える
     @State private var bulk = ""
     @State private var editing: SharedEvent?
 
@@ -94,12 +94,12 @@ struct MemberColorDetail: View {
                 Section { Text("共有されている予定はありません。").foregroundStyle(.secondary) }
             } else {
                 Section {
-                    ColorRow(color: $bulk, recent: store.customColors, onDeleteRecent: { store.removeCustomColor($0) })
-                    Button("この色にまとめる") {
-                        store.rememberColor(bulk)
-                        shared.setColor(bulk, for: groups)
-                    }
-                    .disabled(bulk.isEmpty || groups.allSatisfy { shared.shownColors(for: $0) == [bulk] })
+                    // 色を選んだら、すぐにまとめて変える(保存のボタンを押さなくても、戻ったときに残るように)
+                    ColorRow(color: Binding(get: { bulk }, set: { c in
+                        bulk = c
+                        store.rememberColor(c)
+                        shared.setColor(c, for: groups)
+                    }), recent: store.customColors, onDeleteRecent: { store.removeCustomColor($0) })
                 } header: {
                     Text("まとめて変える")
                 } footer: {
