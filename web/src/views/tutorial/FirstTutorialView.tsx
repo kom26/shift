@@ -81,7 +81,8 @@ function Pages({ items, onStart }: { items: Item[]; onStart: () => void }) {
         style={{ flex: 1, minHeight: 0, display: "flex", overflowX: "auto", scrollSnapType: "x mandatory", scrollbarWidth: "none", margin: "0 -16px" }}>
         {items.map((item, i) => (
           <div key={item.id} style={{ flex: "0 0 100%", scrollSnapAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 16, padding: "0 24px" }}>
-            <div style={{ flex: 1, minHeight: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            {/* 動画の大きさを、この枠の幅と高さの両方から決める(縦横比を保ったまま収める) */}
+            <div style={{ flex: 1, minHeight: 0, alignSelf: "stretch", display: "flex", alignItems: "center", justifyContent: "center", containerType: "size" }}>
               <Video item={item} active={page === i} />
             </div>
             <div style={{ minHeight: 96, display: "flex", flexDirection: "column", alignItems: "center", gap: 8, textAlign: "center" }}>
@@ -117,7 +118,8 @@ function Video({ item, active }: { item: Item; active: boolean }) {
       v.currentTime = 0;
     }
   }, [active]);
-  const box: React.CSSProperties = { height: "100%", maxWidth: 204, aspectRatio: "390 / 844", borderRadius: 10, objectFit: "cover", border: "0.5px solid var(--separator)" };
+  // 枠に収まる、いちばん大きい大きさ(幅は 204 まで)。縦横比は動画と同じ 390:844 のまま(端が切れないように)
+  const box: React.CSSProperties = { width: "min(204px, 100cqw, calc(100cqh * 390 / 844))", height: "auto", aspectRatio: "390 / 844", borderRadius: 10, objectFit: "cover", border: "0.5px solid var(--separator)", flex: "none" };
   if (reduceMotion) return <Poster item={item} style={box} />;
   return <video ref={ref} src={`/tutorial/tutorial${item.id}.mp4`} poster={`/tutorial/tutorial${item.id}.jpg`} muted loop playsInline aria-label={item.title + "の動画"} style={box} />;
 }
