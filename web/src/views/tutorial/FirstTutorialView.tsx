@@ -22,25 +22,32 @@ export function FirstTutorialView({ onStart, onLater }: { onStart: () => void; o
 const primary: React.CSSProperties = { width: "100%", minHeight: 52, borderRadius: 999, background: "var(--accent)", color: "var(--on-accent)", fontSize: 17, fontWeight: 700 };
 
 function Intro({ items, onPages, onLater }: { items: Item[]; onPages: () => void; onLater: () => void }) {
+  /**
+   * 画面の高さに合わせて、紹介の画像を小さくする(下のボタンまで、1 画面に収める)。
+   * 見出し・ボタン・すき間の分(およそ 262px)を除いた高さを、4 枚で分ける
+   */
+  const posterH = `clamp(64px, calc((100dvh - var(--safe-top) - var(--safe-bottom) - 262px) / ${items.length} - 16px), 112px)`;
   return (
-    <div style={{ height: "100%", display: "flex", flexDirection: "column", gap: 16, padding: "0 16px 8px", overflowY: "auto" }}>
-      <div style={{ padding: "24px 4px 0", display: "flex", flexDirection: "column", gap: 8 }}>
-        <span style={{ fontSize: 26, fontWeight: 700 }}>シフトパレットへようこそ</span>
-        <span style={{ fontSize: 14, color: "var(--secondary-label)" }}>はじめに、便利な使い方を{items.length}つ紹介します。</span>
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        {items.map((item) => (
-          <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 14, padding: "8px 14px 8px 8px", borderRadius: 18, background: "var(--secondary-system-background)" }}>
-            <Poster item={item} style={{ width: 52, height: 112 }} />
-            <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
-              <span style={{ fontSize: 16, fontWeight: 700 }}>{item.title}</span>
-              <span style={{ fontSize: 13, color: "var(--secondary-label)" }}>{item.text}</span>
+    <div style={{ height: "100%", display: "flex", flexDirection: "column", padding: "0 16px 8px" }}>
+      {/* 収まらない画面(とても小さい端末)では、ここだけスクロールする。ボタンはいつも下に出す */}
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 16, paddingBottom: 16 }}>
+        <div style={{ padding: "24px 4px 0", display: "flex", flexDirection: "column", gap: 8 }}>
+          <span style={{ fontSize: 26, fontWeight: 700 }}>シフトパレットへようこそ</span>
+          <span style={{ fontSize: 14, color: "var(--secondary-label)" }}>はじめに、便利な使い方を{items.length}つ紹介します。</span>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {items.map((item) => (
+            <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 14, padding: "8px 14px 8px 8px", borderRadius: 18, background: "var(--secondary-system-background)" }}>
+              <Poster item={item} style={{ height: posterH, width: "auto", aspectRatio: "52 / 112" }} />
+              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
+                <span style={{ fontSize: 16, fontWeight: 700 }}>{item.title}</span>
+                <span style={{ fontSize: 13, color: "var(--secondary-label)" }}>{item.text}</span>
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
-      <span style={{ flex: 1 }} />
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, flex: "none" }}>
         <button type="button" onClick={onPages} style={primary}>{items.length}つ見る</button>
         <button type="button" onClick={onLater} style={{ minHeight: 48, fontSize: 16, fontWeight: 700, color: "var(--accent)" }}>あとで見る</button>
       </div>
