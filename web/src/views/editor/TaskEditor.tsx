@@ -13,10 +13,6 @@ import { AttachmentFields } from "./AttachmentFields";
 import { ColorRow } from "./ColorRow";
 import { DateChip, TimeChip } from "./DateTimeChips";
 import { Wheel } from "./Wheel";
-import { ReminderPickerSheet } from "./ReminderPickerSheet";
-import { ReminderSection, type ReminderEditing } from "./ReminderSection";
-import { taskTarget } from "../../core/reminderMath";
-import type { EventReminder } from "../../core/eventReminder";
 
 type TimePanel = "start" | "due";
 
@@ -68,16 +64,10 @@ export function TaskEditor({ original, isNew, onCommit }: { original: TaskItem; 
   const warnTimer = useRef<number | null>(null);
   const typedRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  /** 付けた通知と、「通知」の欄を開いているか */
-  const [reminders, setReminders] = useState<EventReminder[]>(original.reminders ?? []);
-  const [showReminders, setShowReminders] = useState((original.reminders ?? []).length > 0);
-  const [reminderEditing, setReminderEditing] = useState<ReminderEditing | null>(null);
 
   const canSave = title.trim().length > 0;
   const startText = hasStart ? startDay : undefined;
   const dueText = hasDue ? dueDay : undefined;
-  /** 通知を付けられるか(開始か締切があるとき。画像取り込みの確認では付けない) */
-  const canRemind = !onCommit && (hasStart || hasDue);
 
   const build = (): TaskItem => {
     const t: TaskItem = { ...original, title: title.trim(), color, memo };
@@ -92,7 +82,8 @@ export function TaskEditor({ original, isNew, onCommit }: { original: TaskItem; 
     if (st) t.startTime = st; else delete t.startTime;
     if (dates.due) t.dueDate = dates.due; else delete t.dueDate;
     if (dt) t.dueTime = dt; else delete t.dueTime;
-    if (reminders.length) t.reminders = reminders; else delete t.reminders;
+    // 通知は段階 4 で移す。それまでは、すでにある通知をそのまま持ち回る
+    if (original.reminders?.length) t.reminders = original.reminders; else delete t.reminders;
     return t;
   };
 
@@ -284,10 +275,7 @@ export function TaskEditor({ original, isNew, onCommit }: { original: TaskItem; 
             </Section>
           )}
           <AttachmentFields memo={memo} setMemo={setMemo} url={url} setUrl={setUrl} imageId={imageId} setImageId={setImageId}
-            outsideTap={outsideTap} session={session} reminderChip={canRemind && !showReminders ? () => setShowReminders(true) : null} />
-          {canRemind && showReminders && (
-            <ReminderSection reminders={reminders} setReminders={setReminders} target={taskTarget(build())} onEdit={setReminderEditing} />
-          )}
+            outsideTap={outsideTap} session={session} reminderChip={null} />
           {!isNew && !onCommit && (
             <Section>
               <Row onClick={() => void remove()} last><span style={{ color: "var(--system-red)" }}>削除</span></Row>
@@ -299,8 +287,6 @@ export function TaskEditor({ original, isNew, onCommit }: { original: TaskItem; 
       <input ref={typedRef} inputMode="numeric" value={typed} onChange={(e) => onTyped(e.target.value)}
         onBlur={() => { if (openPanel) window.setTimeout(() => { if (document.activeElement?.tagName !== "INPUT") closeTimePanel(); }, 0); }}
         aria-hidden tabIndex={-1} style={{ position: "fixed", left: -100, bottom: 0, width: 1, height: 1, opacity: 0.02 }} />
-      <ReminderPickerSheet editing={reminderEditing} target={() => taskTarget(build())} onClose={() => setReminderEditing(null)}
-        onSave={(saved) => setReminders((list) => list.some((r) => r.id === saved.id) ? list.map((r) => (r.id === saved.id ? saved : r)) : [...list, saved])} />
     </>
   );
 }

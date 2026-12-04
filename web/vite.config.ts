@@ -36,8 +36,6 @@ export default defineConfig({
         // iPhone の招待リンク(Universal Links)の確認ファイルと、招待の案内ページは、Service Worker に横取りさせない
         // (案内ページは段階 2 で PWA の中に移す)
         navigateFallbackDenylist: [/^\/\.well-known\//, /^\/join\//],
-        // 予定の通知(Web Push)を受けて出す処理
-        importScripts: ["push-sw.js"],
       },
     }),
   ],

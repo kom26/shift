@@ -83,14 +83,10 @@ export class AuthService extends Observable {
     }
   }
 
-  /** ログアウト・アカウント削除の前にすること(この端末への通知をやめるなど。ログインしているうちに済ませる) */
-  beforeSignOut: (() => Promise<void>) | null = null;
-
   /** ログアウトできたら true */
   async signOut(): Promise<boolean> {
     if (!this.auth) return false;
     try {
-      await this.beforeSignOut?.();
       await fbSignOut(this.auth);
       return true;
     } catch {
@@ -106,7 +102,6 @@ export class AuthService extends Observable {
     this.busy = true;
     this.notify();
     try {
-      await this.beforeSignOut?.();
       await user.delete();
       return true;
     } catch (e) {

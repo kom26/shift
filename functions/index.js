@@ -6,9 +6,6 @@ import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { defineSecret } from "firebase-functions/params";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
-import { onSchedule } from "firebase-functions/v2/scheduler";
-import webpush from "web-push";
-import { payload, takeDue } from "./reminders.js";
 import { cleanKind, cleanNameHint, cleanYearMonth, extractJson, normalizeLines, normalizeTasks } from "./lines.js";
 
 initializeApp();
@@ -161,51 +158,5 @@ export const readShiftScreenshots = onCall(
     console.log("読み取り", { uid: request.auth.uid, kind, images: images.length, lines: lines.length, usage: response.usage });
     // 開始・締切の読み取りは tasks、シフトの読み取りは lines(古いアプリは、lines だけを読む)
     return kind === "tasks" ? { tasks: lines } : { lines };
-  },
-);
-
-// MARK: 予定の通知(Web Push。Android などの PWA 版)
-
-/** Web Push の秘密鍵(公開鍵は下と、Web 版の main.tsx) */
-const VAPID_PRIVATE_KEY = defineSecret("VAPID_PRIVATE_KEY");
-const VAPID_PUBLIC_KEY = "BNWcJ_4qCruVvNrVMFPGULlmmE5GOn-exde5J5MkaT1qD3UD6MZv7ZvM1Mt7SIQIH6MDfpGM02F2OZKifSdGaoI";
-/** Web Push の送り主の連絡先(push サービスが問題のあるときに連絡する先。アプリの URL) */
-const VAPID_SUBJECT = "https://shift-palette.web.app";
-
-/**
- * 毎分、時刻の来た予定の通知を送る。PWA 版は通知を端末に先に入れておけないので、
- * 端末が users/{uid}/pushDevices/{端末の id} に預けた「届ける時刻と文言」を見て、ここから Web Push で送る
- */
-export const sendDueReminders = onSchedule(
-  { schedule: "every 1 minutes", region: "asia-northeast1", timeZone: "Asia/Tokyo", secrets: [VAPID_PRIVATE_KEY], timeoutSeconds: 50, retryCount: 0 },
-  async () => {
-    const db = getFirestore();
-    const now = Date.now();
-    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY.value());
-    const snap = await db.collectionGroup("pushDevices").where("nextAt", "<=", now).get();
-    await Promise.all(snap.docs.map(async (d) => {
-      // 送る分を決めて、先に「送った」と書いてから送る(重なって動いても、二重に送らないように)
-      const taken = await db.runTransaction(async (tx) => {
-        const cur = await tx.get(d.ref);
-        if (!cur.exists) return null;
-        const data = cur.data();
-        const r = takeDue(data, now);
-        tx.update(d.ref, { queue: r.queue, nextAt: r.nextAt, sent: r.sent });
-        return { due: r.due, subscription: data.subscription };
-      });
-      if (!taken || taken.due.length === 0 || !taken.subscription?.endpoint) return;
-      for (const q of taken.due) {
-        try {
-          await webpush.sendNotification(taken.subscription, payload(q), { TTL: 30 * 60, urgency: "high" });
-        } catch (e) {
-          // 宛先がもう無い(通知を切った・アプリを消した)ときは、この端末の分を片づける
-          if (e?.statusCode === 404 || e?.statusCode === 410) {
-            await d.ref.delete().catch(() => {});
-            return;
-          }
-          console.warn("通知を送れませんでした", e?.statusCode ?? e);
-        }
-      }
-    }));
   },
 );

@@ -85,6 +85,6 @@ hosting/public/              Firebase Hosting(ビルドで web/ の出力に置�
 1. Firebase コンソールで Web アプリを登録し、設定値(apiKey など)を渡す
 2. 認証の許可ドメインに `shift-palette.web.app` を入れ、Google ログインを有効にする
 3. Apple Developer で Services ID と戻り先 URL を登録し、Firebase の Apple ログインに設定する
-4. (段階 4)Web Push の秘密鍵を Functions のシークレットに入れる(`firebase functions:secrets:set VAPID_PRIVATE_KEY`。鍵は作ってあり、`functions/.secret.local` に置いた。git には入らない)。そのあと、索引(`firestore.indexes.json`)と Functions(`sendDueReminders`)を公開する
+4. (段階 4)Web Push 用の VAPID キーを作る
 
 設定値が届くまでは、Firebase の設定を `.env` から読む形にして、ログインしない状態(端末の中だけ)で作り進める。

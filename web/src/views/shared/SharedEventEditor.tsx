@@ -1,12 +1,5 @@
 import { CircleHelp, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { EventReminder } from "../../core/eventReminder";
-import { eventTarget } from "../../core/reminderMath";
-import { recordEvent } from "../../core/reminderUpcoming";
-import { ReminderService } from "../../sync/reminderService";
-import { SharedReminders } from "../../sync/sharedReminders";
-import { ReminderPickerSheet } from "../editor/ReminderPickerSheet";
-import { ReminderSection, type ReminderEditing } from "../editor/ReminderSection";
 import { pad2 } from "../../core/json";
 import { Rules } from "../../core/rules";
 import { newUnplacedEvent, type ShiftEvent } from "../../core/shiftEvent";
@@ -33,7 +26,7 @@ const fmtTime = (m: number) => `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
  * session: 画像の追加と取り外しを、呼んだ側(EventEditorFlow)が持つとき
  */
 export function SharedEventEditor({ event: e0, isNew, flow, session: givenSession }: { event: SharedEvent; isNew: boolean; flow?: EditorFlow; session?: AttachmentSession }) {
-  const { sharedView, defaults } = useApp();
+  const { sharedView } = useApp();
   const store = useOwnStore();
   const { close } = useSheet();
   const [title, setTitle] = useState(e0.title);
@@ -55,10 +48,6 @@ export function SharedEventEditor({ event: e0, isNew, flow, session: givenSessio
   const [url, setUrl] = useState(e0.url);
   const [imageId, setImageId] = useState<string | undefined>(e0.imageId ?? undefined);
   const [outsideTap, setOutsideTap] = useState(0);
-  /** 付けた通知(この端末だけ)と、「通知」の欄を開いているか */
-  const [reminders, setReminders] = useState<EventReminder[]>(() => SharedReminders.reminders(e0.id, defaults));
-  const [showReminders, setShowReminders] = useState(() => SharedReminders.reminders(e0.id, defaults).length > 0);
-  const [reminderEditing, setReminderEditing] = useState<ReminderEditing | null>(null);
   const ownsSession = givenSession === undefined;
   const attachments = useMemo(() => givenSession ?? new AttachmentSession(), [givenSession]);
   const [saving, setSaving] = useState(false);
@@ -86,9 +75,6 @@ export function SharedEventEditor({ event: e0, isNew, flow, session: givenSessio
     // 記録(最終変更)は、保存するときに付け直す
     updatedAt: null, updatedByName: null,
   });
-
-  /** 通知の届く時刻を決めるための、いまの下書きの見かけの予定 */
-  const reminderTarget = () => eventTarget(recordEvent(SharedReminders.record(built(), "", [])));
 
   // MARK: 終了のつじつま(自分の予定の編集と同じ)
 
@@ -285,14 +271,8 @@ export function SharedEventEditor({ event: e0, isNew, flow, session: givenSessio
     setFailed(false);
     const e = built();
     // 保存先を変えたときは、その共有カレンダーに新しく保存する(開いているカレンダーとは限らない)
-    const moved = flow && !flow.isAtOrigin && flow.destination !== null ? flow.destination : null;
-    const ok = moved !== null ? await sharedView.saveInCalendar(e, moved) : await sharedView.save(e);
+    const ok = flow && !flow.isAtOrigin && flow.destination !== null ? await sharedView.saveInCalendar(e, flow.destination) : await sharedView.save(e);
     if (ok) {
-      // 通知は、ほかの参加者に見えないよう、この端末にだけ置く
-      if (Shared.isCalendarOwned(e0)) {
-        SharedReminders.save(e, moved ?? attachmentCalendarId ?? "", e.placed ? reminders : [], defaults);
-        ReminderService.refresh();
-      }
       attachments.commit(e.imageId ?? undefined);
       store.rememberColor(color);
       close();
@@ -304,8 +284,6 @@ export function SharedEventEditor({ event: e0, isNew, flow, session: givenSessio
   const remove = async () => {
     if (!(await confirmDialog({ title: "この予定を削除しますか?", message: "参加者全員のカレンダーから消えます。", confirm: "削除", destructive: true }))) return;
     if (await sharedView.delete(e0.id)) {
-      SharedReminders.remove(e0.id, defaults);
-      ReminderService.refresh();
       // 付いていた画像も、保存先から消す
       if (e0.imageId !== null) await sharedView.imageCopier?.remove(e0.imageId);
       close();
@@ -347,16 +325,10 @@ export function SharedEventEditor({ event: e0, isNew, flow, session: givenSessio
               </>
             )}
           </Section>
-          {/* 共有カレンダーの中で作った予定だけ、メモ・画像・URL・通知を付けられる(自分の予定を共有に出したものは、メモなどを共有しない) */}
+          {/* 共有カレンダーの中で作った予定だけ、メモ・画像・URL を付けられる。通知は段階 4 で移す */}
           {Shared.isCalendarOwned(e0) && (
-            <>
-              <AttachmentFields memo={memo} setMemo={setMemo} url={url} setUrl={setUrl} imageId={imageId} setImageId={setImageId}
-                outsideTap={outsideTap} session={attachments} calendarId={attachmentCalendarId ?? undefined}
-                reminderChip={hasDate && !showReminders ? () => setShowReminders(true) : null} />
-              {hasDate && showReminders && (
-                <ReminderSection reminders={reminders} setReminders={setReminders} target={reminderTarget()} onEdit={setReminderEditing} />
-              )}
-            </>
+            <AttachmentFields memo={memo} setMemo={setMemo} url={url} setUrl={setUrl} imageId={imageId} setImageId={setImageId}
+              outsideTap={outsideTap} session={attachments} calendarId={attachmentCalendarId ?? undefined} reminderChip={null} />
           )}
           {failed && <Section><Row last><span style={{ color: "var(--system-red)" }}>保存できませんでした。通信を確認してください。</span></Row></Section>}
           {/* 最後に変えた人と時刻は、削除の見出しにして、行を取らないようにする */}
@@ -370,8 +342,6 @@ export function SharedEventEditor({ event: e0, isNew, flow, session: givenSessio
       <input ref={typedRef} inputMode="numeric" value={typed} onChange={(e) => onTyped(e.target.value)}
         onBlur={() => { if (openPanel) window.setTimeout(() => { if (document.activeElement?.tagName !== "INPUT") closeTimePanel(); }, 0); }}
         aria-hidden tabIndex={-1} style={{ position: "fixed", left: -100, bottom: 0, width: 1, height: 1, opacity: 0.02 }} />
-      <ReminderPickerSheet editing={reminderEditing} target={reminderTarget} isShared onClose={() => setReminderEditing(null)}
-        onSave={(saved) => setReminders((list) => list.some((r) => r.id === saved.id) ? list.map((r) => (r.id === saved.id ? saved : r)) : [...list, saved])} />
     </>
   );
 }
