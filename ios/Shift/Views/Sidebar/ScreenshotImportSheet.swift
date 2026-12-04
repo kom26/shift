@@ -956,8 +956,9 @@ struct ScreenshotImportSheet: View {
                         .frame(maxWidth: .infinity, minHeight: 30)
                         .background {
                             if on {
+                                // 選んだ側は、標準の分割ボタンと同じ色(ライトは白、ダークは灰色)
                                 RoundedRectangle(cornerRadius: 7)
-                                    .fill(Color(.systemBackground))
+                                    .fill(Color(UIColor { $0.userInterfaceStyle == .dark ? .systemGray2 : .white }))
                                     .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
                             }
                         }
