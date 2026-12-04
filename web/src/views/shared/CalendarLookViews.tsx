@@ -186,13 +186,12 @@ function MemberColorDetail({ title, ownerUid, isMe = false }: { title: string; o
             <Section header="まとめて変える" footer={ownerUid === null ? "このカレンダーで作った予定を、すべてこの色にします。"
               : isMe ? "あなたの予定を、この共有カレンダーの上でだけ、すべてこの色にします。自分のカレンダーの色は変わりません。"
                 : `${title}さんの予定を、すべてこの色にします。`}>
-              <Row><ColorRow color={bulk} onChange={setBulk} recent={store.customColors} onDeleteRecent={(c) => store.removeCustomColor(c)} /></Row>
-              <Row last onClick={() => {
-                store.rememberColor(bulk);
-                sharedView.setGroupColor(bulk, groups);
-              }} disabled={!bulk || groups.every((g) => { const s = sharedView.shownColors(g); return s.length === 1 && s[0] === bulk; })}>
-                <span style={{ color: "var(--accent)" }}>この色にまとめる</span>
-              </Row>
+              {/* 色を選んだら、すぐにまとめて変える(保存のボタンを押さなくても、戻ったときに残るように) */}
+              <Row last><ColorRow color={bulk} onChange={(c) => {
+                setBulk(c);
+                store.rememberColor(c);
+                sharedView.setGroupColor(c, groups);
+              }} recent={store.customColors} onDeleteRecent={(c) => store.removeCustomColor(c)} /></Row>
             </Section>
             <Section header={isMe ? "職場・ラベルごと" : "予定の種類ごと"}>
               {groups.map((g, i) => {
