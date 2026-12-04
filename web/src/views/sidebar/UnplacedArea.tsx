@@ -192,6 +192,19 @@ export function UnplacedArea({ anchor, selectedDate, startMonday, revealUnplaced
 function PageSwiper({ page, onPage, pages }: { page: number; onPage: (p: number) => void; pages: React.ReactNode[] }) {
   const [dx, setDx] = useState(0);
   const g = useRef<{ x: number; y: number; active: boolean; dead: boolean } | null>(null);
+  /** 前に描いたときの、ページごとの位置(左右の端を回り込んだページを、動かさずに置き直すため) */
+  const lastOffsets = useRef<number[]>([]);
+  const offsets = pages.map((_, i) => {
+    let offset = i - page;
+    if (offset > pageCount / 2) offset -= pageCount;
+    if (offset < -pageCount / 2) offset += pageCount;
+    return offset;
+  });
+  // 右端から左端(またはその逆)へ回り込んだページは、画面を横切らないよう、アニメーションなしで置き直す
+  const jumped = offsets.map((o, i) => lastOffsets.current[i] !== undefined && Math.abs(o - lastOffsets.current[i]) > 1);
+  useEffect(() => {
+    lastOffsets.current = offsets;
+  });
   return (
     <div
       onPointerDown={(e) => (g.current = { x: e.clientX, y: e.clientY, active: false, dead: false })}
@@ -219,11 +232,9 @@ function PageSwiper({ page, onPage, pages }: { page: number; onPage: (p: number)
       style={{ position: "absolute", inset: 0, overflow: "hidden", touchAction: "pan-y" }}
     >
       {pages.map((p, i) => {
-        let offset = i - page;
-        if (offset > pageCount / 2) offset -= pageCount;
-        if (offset < -pageCount / 2) offset += pageCount;
+        const offset = offsets[i];
         return (
-          <div key={i} style={{ position: "absolute", inset: 0, transform: `translateX(calc(${offset * 100}% + ${dx}px))`, transition: g.current?.active ? "none" : "transform 250ms cubic-bezier(0.2, 0.9, 0.3, 1)", visibility: Math.abs(offset) > 1 ? "hidden" : "visible" }}>
+          <div key={i} style={{ position: "absolute", inset: 0, transform: `translateX(calc(${offset * 100}% + ${dx}px))`, transition: g.current?.active || jumped[i] ? "none" : "transform 250ms cubic-bezier(0.2, 0.9, 0.3, 1)", visibility: Math.abs(offset) > 1 || jumped[i] ? "hidden" : "visible" }}>
             {p}
           </div>
         );
