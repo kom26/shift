@@ -140,10 +140,16 @@ export function useDrag(): DragController {
 export function useDropZone(ref: React.RefObject<HTMLElement | null>, zone: Omit<DropZone, "el">) {
   const latest = useRef(zone);
   latest.current = zone;
+  /** いま登録している要素と、その登録の取り消し */
+  const registered = useRef<{ el: HTMLElement; off: () => void } | null>(null);
+  // 置き場の要素は、あとから出たり消えたりする(削除エリアは、ドラッグを始めてから出る)ので、描くたびに確かめて登録し直す
   useEffect(() => {
     const el = ref.current;
+    if (registered.current?.el === el) return;
+    registered.current?.off();
+    registered.current = null;
     if (!el) return;
-    return drag.register({
+    const off = drag.register({
       el,
       resolve: (p, id) => latest.current.resolve(p, id),
       cellRect: (p) => latest.current.cellRect?.(p) ?? { x: p.x, y: p.y, width: 0, height: 0 },
@@ -151,7 +157,13 @@ export function useDropZone(ref: React.RefObject<HTMLElement | null>, zone: Omit
       onDrop: (id, t) => latest.current.onDrop(id, t),
       priority: latest.current.priority,
     });
-  }, [ref]);
+    registered.current = { el, off };
+  });
+  // 画面から消えるときは、登録を取り消す
+  useEffect(() => () => {
+    registered.current?.off();
+    registered.current = null;
+  }, []);
 }
 
 /** 長押しで持ち上げるまでの時間(iOS の .draggable とほぼ同じ) */
