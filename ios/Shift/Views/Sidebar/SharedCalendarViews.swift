@@ -799,6 +799,9 @@ private struct InviteSection: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: 200, height: 200)
+                        // 白い板に乗せて、周りに白い余白(クワイエットゾーン)をつける(ダークモードでも読み取れるように)
+                        .padding(14)
+                        .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
                         .frame(maxWidth: .infinity)
                         .accessibilityLabel("招待の QR コード")
                         .contextMenu {
