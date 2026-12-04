@@ -794,7 +794,7 @@ function DupSegmented({ value, onChange }: { value: DupChoice | undefined; onCha
         const on = v === value;
         return (
           <button key={v} type="button" role="radio" aria-checked={on} onClick={() => { if (!on) onChange(v); }}
-            style={{ flex: 1, minHeight: 30, borderRadius: 7, fontSize: 12, fontWeight: on ? 700 : 500, whiteSpace: "nowrap", background: on ? "var(--segment-selected, var(--system-background))" : "transparent", boxShadow: on ? "0 1px 3px rgb(0 0 0 / 0.12)" : "none", transition: "background 200ms" }}>
+            style={{ flex: 1, minHeight: 30, borderRadius: 7, fontSize: 12, fontWeight: on ? 700 : 500, whiteSpace: "nowrap", background: on ? "var(--segment-thumb)" : "transparent", boxShadow: on ? "0 1px 3px rgb(0 0 0 / 0.12)" : "none", transition: "background 200ms" }}>
             {t}
           </button>
         );
@@ -818,7 +818,7 @@ function Segmented<V extends string>({ value, onChange, options }: { value: V; o
         const on = v === value;
         return (
           <button key={v} type="button" role="radio" aria-checked={on} onClick={() => { if (!on) { onChange(v); haptic("selection"); } }}
-            style={{ flex: 1, minHeight: 28, borderRadius: 7, fontSize: 13, fontWeight: on ? 600 : 500, background: on ? "var(--segment-selected, var(--system-background))" : "transparent", boxShadow: on ? "0 1px 3px rgb(0 0 0 / 0.12)" : "none", transition: "background 200ms" }}>
+            style={{ flex: 1, minHeight: 28, borderRadius: 7, fontSize: 13, fontWeight: on ? 600 : 500, background: on ? "var(--segment-thumb)" : "transparent", boxShadow: on ? "0 1px 3px rgb(0 0 0 / 0.12)" : "none", transition: "background 200ms" }}>
             {t}
           </button>
         );

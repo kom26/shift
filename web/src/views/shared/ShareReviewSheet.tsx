@@ -131,7 +131,7 @@ function Review({ calendar }: { calendar: SharedCalendar }) {
             <div style={{ display: "flex", gap: 12, fontSize: 10, color: "var(--secondary-label)" }}>
               {(["added", "changed", "removed"] as Kind[]).map((k) => (
                 <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <span style={{ width: 12, height: 8, borderRadius: 2, border: `1.5px solid ${tint[k]}` }} />
+                  <span style={{ width: 12, height: 8, flex: "none", borderRadius: 2, border: `1.5px solid ${tint[k]}` }} />
                   {k === "added" ? "追加" : k === "changed" ? "変更" : "消える"}
                 </span>
               ))}

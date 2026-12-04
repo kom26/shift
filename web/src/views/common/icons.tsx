@@ -36,7 +36,7 @@ export function ColorDot({ hex, size = 10 }: { hex: string; size?: number }) {
   return (
     <span
       style={{
-        display: "inline-block", width: size, height: size, borderRadius: "50%", flex: "none",
+        display: "inline-block", verticalAlign: "middle", width: size, height: size, borderRadius: "50%", flex: "none",
         background: `linear-gradient(${eventFill(hex)}, ${eventFill(hex)}), var(--system-background)`,
       }}
     />

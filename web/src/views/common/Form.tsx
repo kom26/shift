@@ -78,7 +78,8 @@ export function SwipeRow({ children, onDelete, enabled = true }: { children: Rea
   if (!enabled) return <>{children}</>;
   return (
     <div style={{ position: "relative", overflow: "hidden", background: "inherit" }}>
-      <button
+      {/* 閉じているときは出さない(下の行の背景が透けるブラウザで、削除ボタンが見えてしまうため) */}
+      {(x < 0 || g.current?.active) && <button
         type="button"
         onClick={() => {
           setX(0);
@@ -87,7 +88,7 @@ export function SwipeRow({ children, onDelete, enabled = true }: { children: Rea
         style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: Math.max(width, -x), background: "#e2706a", color: "#fff", fontSize: 15, fontWeight: 600 }}
       >
         削除
-      </button>
+      </button>}
       <div
         onPointerDown={(e) => (g.current = { x: e.clientX, y: e.clientY, base: x, active: false, dead: false })}
         onPointerMove={(e) => {

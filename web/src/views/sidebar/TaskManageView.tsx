@@ -67,7 +67,7 @@ function TaskManage() {
         trailing={
           // カレンダー右上の ⊕ と同じ、丸いボタン
           <button type="button" aria-label="追加" onClick={add}
-            style={{ width: 36, height: 36, borderRadius: 18, background: "var(--accent)", color: "var(--on-accent)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            style={{ width: 36, height: 36, flex: "none", borderRadius: 18, background: "var(--accent)", color: "var(--on-accent)", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <Plus size={19} strokeWidth={3} />
           </button>
         } />
@@ -78,7 +78,7 @@ function TaskManage() {
           return (
             <button key={k} type="button" onClick={() => setKind(k)}
               style={{ flex: 1, minHeight: 34, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
-                background: on ? "var(--system-background)" : "transparent", boxShadow: on ? "0 1px 3px rgb(0 0 0 / 0.12)" : "none", transition: "background 200ms" }}>
+                background: on ? "var(--segment-thumb)" : "transparent", boxShadow: on ? "0 1px 3px rgb(0 0 0 / 0.12)" : "none", transition: "background 200ms" }}>
               <span style={{ fontSize: 14, fontWeight: on ? 600 : 400 }}>{taskKindTitle[k]}</span>
               {n > 0 && (
                 <span style={{ fontSize: 11, fontWeight: 700, color: "var(--on-accent)", background: "var(--accent)", borderRadius: 9, minWidth: 18, height: 18, padding: "0 5px", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{n}</span>

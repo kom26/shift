@@ -71,7 +71,7 @@ function PhotoAlbumBody({ shared, onShowDay }: { shared: boolean; onShowDay: (da
         trailing={!shared && (
           <button ref={filterButton} type="button" aria-label="写真の絞り込み" onClick={() => setMenuOpen(true)}
             style={{ minWidth: 36, minHeight: 36, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <span style={{ width: 22, height: 22, borderRadius: "50%", border: `1.6px solid ${filtering ? "var(--accent)" : "var(--label)"}`, background: filtering ? "var(--accent)" : "transparent", color: filtering ? "var(--on-accent)" : "var(--label)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <span style={{ width: 22, height: 22, flex: "none", borderRadius: "50%", border: `1.6px solid ${filtering ? "var(--accent)" : "var(--label)"}`, background: filtering ? "var(--accent)" : "transparent", color: filtering ? "var(--on-accent)" : "var(--label)", display: "flex", alignItems: "center", justifyContent: "center" }}>
               <ListFilter size={13} />
             </span>
           </button>

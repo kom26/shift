@@ -26,7 +26,7 @@ export function RestoringOverlay() {
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 16, textAlign: "center" }}>
-          <span className="spinner" aria-hidden style={{ width: 36, height: 36, borderRadius: "50%", border: "3px solid var(--system-gray4)", borderTopColor: "var(--secondary-label)", animation: "spin 0.9s linear infinite" }} />
+          <span className="spinner" aria-hidden style={{ width: 36, height: 36, flex: "none", borderRadius: "50%", border: "3px solid var(--system-gray4)", borderTopColor: "var(--secondary-label)", animation: "spin 0.9s linear infinite" }} />
           <span style={{ fontSize: 17, fontWeight: 600 }}>データを引き継いでいます</span>
           <span style={{ fontSize: 13, color: "var(--secondary-label)" }}>予定を読み込んでいます。</span>
         </div>

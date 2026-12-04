@@ -443,7 +443,7 @@ function Detail({ calendar }: { calendar: SharedCalendar }) {
                     {/* 写真から選ぶ。選んだ写真があれば、それを丸く見せる */}
                     <button type="button" aria-label="写真から選ぶ" style={ring(AvatarPhoto.isPhoto(avatar))} onClick={() => void photo.pick()}>
                       {AvatarPhoto.isPhoto(avatar) ? <UserAvatar uid={uid ?? ""} name={displayName} avatar={avatar} size={48} /> : (
-                        <span style={{ width: 48, height: 48, borderRadius: "50%", background: "var(--tertiary-system-fill)", color: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>
+                        <span style={{ width: 48, height: 48, flex: "none", borderRadius: "50%", background: "var(--tertiary-system-fill)", color: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>
                           <ImageGlyph />
                         </span>
                       )}

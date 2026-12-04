@@ -118,7 +118,7 @@ export function CalendarNameField({ name, onName, icon, onIcon }: { name: string
     <div style={{ display: "flex", alignItems: "center", gap: 12, width: "100%" }}>
       <button ref={anchor} type="button" aria-label="アイコンを変える" onClick={() => setPicking(true)} style={{ flex: "none" }}>
         {CalendarIcon.isPhoto(icon) ? <CalendarBadge icon={icon} size={44} /> : (
-          <span style={{ width: 44, height: 44, borderRadius: 12, display: "inline-flex", alignItems: "center", justifyContent: "center", background: `rgb(from ${tint} r g b / 0.2)` }}>
+          <span style={{ width: 44, height: 44, flex: "none", borderRadius: 12, display: "inline-flex", alignItems: "center", justifyContent: "center", background: `rgb(from ${tint} r g b / 0.2)` }}>
             <CalendarSymbol name={symbol} size={20} color={tint} />
           </span>
         )}

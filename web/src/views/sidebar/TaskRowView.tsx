@@ -97,7 +97,7 @@ export function TaskRowView({ row, onToggle }: { row: TaskRow; onToggle: () => v
         onClick={(e) => { e.stopPropagation(); onToggle(); }}
         style={{ padding: 6, flex: "none" }}
       >
-        <span style={{ width: 24, height: 24, borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", background: t.done ? "var(--accent)" : "transparent", border: `1.6px solid ${t.done ? "var(--accent)" : "rgb(from var(--secondary-label) r g b / 0.6)"}` }}>
+        <span style={{ width: 24, height: 24, flex: "none", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", background: t.done ? "var(--accent)" : "transparent", border: `1.6px solid ${t.done ? "var(--accent)" : "rgb(from var(--secondary-label) r g b / 0.6)"}` }}>
           {t.done && <Check size={14} strokeWidth={3.5} color="var(--on-accent)" />}
         </span>
       </button>

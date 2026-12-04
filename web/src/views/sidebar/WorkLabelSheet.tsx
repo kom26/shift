@@ -84,7 +84,7 @@ function WorkLabel({ workplaceId, labelId, onSelect }: { workplaceId: string | u
         <ColorDot hex={color} size={14} />
         <span style={{ flex: 1 }}>{name}</span>
         {!editing && (
-          <span aria-hidden style={{ width: 22, height: 22, borderRadius: "50%", border: selected ? "6px solid var(--label)" : "1.5px solid rgb(from var(--secondary-label) r g b / 0.5)" }} />
+          <span aria-hidden style={{ width: 22, height: 22, flex: "none", borderRadius: "50%", border: selected ? "6px solid var(--label)" : "1.5px solid rgb(from var(--secondary-label) r g b / 0.5)" }} />
         )}
       </Row>
     </SwipeRow>

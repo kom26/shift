@@ -591,7 +591,7 @@ export function RootView() {
             <span style={{ flex: 1 }} />
             {/* 共有カレンダーを開いているときは、メニューを出さず、共有カレンダーに予定を追加する */}
             <button type="button" aria-label={addMenuOpen ? "閉じる" : sharedView.isOpen ? "共有カレンダーに予定を追加" : "予定追加"} onClick={tapAdd} disabled={addDisabled}
-              style={{ width: 36, height: 36, borderRadius: "50%", background: "var(--accent)", color: "var(--on-accent)", display: "flex", alignItems: "center", justifyContent: "center", opacity: addDisabled ? 0.5 : 1 }}>
+              style={{ width: 36, height: 36, flex: "none", borderRadius: "50%", background: "var(--accent)", color: "var(--on-accent)", display: "flex", alignItems: "center", justifyContent: "center", opacity: addDisabled ? 0.5 : 1 }}>
               <Plus size={20} strokeWidth={3} style={{ transform: `rotate(${addMenuOpen ? 45 : 0}deg)`, transition: "transform 200ms" }} />
             </button>
           </div>
@@ -619,7 +619,7 @@ export function RootView() {
                 </button>
                 {photosButton}
                 <IconButton label="職場フィルタ" onClick={() => closingDaySheet(() => setShowFilter(true))}>
-                  <span style={{ width: 22, height: 22, borderRadius: "50%", border: `1.6px solid ${filterOn ? "var(--accent)" : "var(--label)"}`, background: filterOn ? "var(--accent)" : "transparent", color: filterOn ? "var(--on-accent)" : "var(--label)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <span style={{ width: 22, height: 22, flex: "none", borderRadius: "50%", border: `1.6px solid ${filterOn ? "var(--accent)" : "var(--label)"}`, background: filterOn ? "var(--accent)" : "transparent", color: filterOn ? "var(--on-accent)" : "var(--label)", display: "flex", alignItems: "center", justifyContent: "center" }}>
                     <ListFilter size={13} />
                   </span>
                 </IconButton>

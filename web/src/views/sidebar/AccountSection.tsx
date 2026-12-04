@@ -66,7 +66,7 @@ export function AccountSection() {
       <div style={{ padding: "4px 16px 8px" }}>
         <button type="button" onClick={() => void auth.signInWithGoogle()} disabled={auth.busy}
           style={{ width: "100%", height: 44, borderRadius: 8, border: "1px solid rgb(from var(--secondary-label) r g b / 0.5)", fontSize: 17, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-          <span aria-hidden style={{ width: 20, height: 20, borderRadius: "50%", background: "var(--label)", color: "var(--system-background)", fontSize: 13, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>G</span>
+          <span aria-hidden style={{ width: 20, height: 20, flex: "none", borderRadius: "50%", background: "var(--label)", color: "var(--system-background)", fontSize: 13, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>G</span>
           Google でサインイン
         </button>
       </div>

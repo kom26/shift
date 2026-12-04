@@ -134,7 +134,7 @@ export function AttachmentFields({ memo, setMemo, url, setUrl, imageId, setImage
         <Section header={header("image", !!imageId)}>
           <Row last>
             {imageId ? (
-              <button type="button" aria-label="画像を開く" onClick={() => { touch("image"); setViewer(true); }} style={{ width: 120, height: 120, borderRadius: 10, overflow: "hidden" }}>
+              <button type="button" aria-label="画像を開く" onClick={() => { touch("image"); setViewer(true); }} style={{ width: 120, height: 120, flex: "none", borderRadius: 10, overflow: "hidden" }}>
                 <AttachmentImage imageId={imageId} fill />
               </button>
             ) : (

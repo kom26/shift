@@ -120,12 +120,12 @@ function DayContent(p: DaySheetProps) {
             {/* その左の旗で、この日を締切にした開始・締切予定を追加する(自分のカレンダーだけ) */}
             {!p.sharedOpen && (
               <button type="button" aria-label="この日に開始・締切予定を追加" onClick={() => p.onAddTask(date)}
-                style={{ width: 36, height: 36, borderRadius: "50%", background: "var(--secondary-system-fill)", color: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                style={{ width: 36, height: 36, flex: "none", borderRadius: "50%", background: "var(--secondary-system-fill)", color: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <Flag size={17} strokeWidth={2.4} />
               </button>
             )}
             <button type="button" aria-label="この日に予定を追加" onClick={() => p.onAdd(date)}
-              style={{ width: 36, height: 36, borderRadius: "50%", background: "var(--accent)", color: "var(--on-accent)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              style={{ width: 36, height: 36, flex: "none", borderRadius: "50%", background: "var(--accent)", color: "var(--on-accent)", display: "flex", alignItems: "center", justifyContent: "center" }}>
               <Plus size={20} strokeWidth={3} />
             </button>
           </>

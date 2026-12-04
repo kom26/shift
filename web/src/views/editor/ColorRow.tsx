@@ -23,7 +23,7 @@ export function ColorRow({ color, onChange, recent, onDeleteRecent, iconPreview,
       {list.map((c) => (
         <button key={c} type="button" aria-label={c}
           onClick={() => { onChange(c); setTrashColor(isRecent ? c : null); }}
-          style={{ borderRadius: "50%", flex: "none", outline: color === c ? "2px solid var(--label)" : "none", outlineOffset: 3 }}>
+          style={{ width: 24, height: 24, display: "flex", borderRadius: "50%", flex: "none", outline: color === c ? "2px solid var(--label)" : "none", outlineOffset: 3 }}>
           <ColorDot hex={c} size={24} />
         </button>
       ))}
@@ -115,7 +115,7 @@ function ColorGridSheet({ open, onClose, color, onPick, iconPreview, taskLook }:
           <div style={{ flex: 1, minWidth: 0, height: 52, display: "flex", alignItems: "center", position: "relative" }}>
             {iconPreview ? (
               <div style={{ width: "100%", display: "flex", justifyContent: "center", color: picked }}>
-                <span style={{ width: 44, height: 44, borderRadius: 12, background: `rgb(${r} ${g} ${b} / 0.2)`, display: "flex", alignItems: "center", justifyContent: "center" }}>{iconPreview}</span>
+                <span style={{ width: 44, height: 44, flex: "none", borderRadius: 12, background: `rgb(${r} ${g} ${b} / 0.2)`, display: "flex", alignItems: "center", justifyContent: "center" }}>{iconPreview}</span>
               </div>
             ) : taskLook ? (
               // 開始(右向きの白抜き)と締切(左向きの塗り)を、点線でつないだ、3日以上の見え方

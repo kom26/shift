@@ -53,8 +53,8 @@ function Filter() {
   const groupRow = (title: string, m: Mark, action: () => void) => (
     <Row onClick={action}><CheckBox mark={m} /><span style={{ fontSize: 16, fontWeight: 600 }}>{title}</span></Row>
   );
-  const childRow = (name: string, color: string, count: number, checked: boolean, action: () => void, last?: boolean) => (
-    <Row onClick={action} last={last} style={{ paddingLeft: 36 }}>
+  const childRow = (name: string, color: string, count: number, checked: boolean, action: () => void, last?: boolean, key?: string) => (
+    <Row key={key ?? name} onClick={action} last={last} style={{ paddingLeft: 36 }}>
       <CheckBox mark={checked ? "on" : "off"} />
       <ColorDot hex={color} size={14} />
       <span>{name}</span>
@@ -69,12 +69,12 @@ function Filter() {
         {store.workplaces.length > 0 && (
           <Section>
             {groupRow("勤務予定", mark(store.checkedWorkplaces.size, store.workplaces.length), () => store.setWorkplaceGroup(store.checkedWorkplaces.size < store.workplaces.length))}
-            {store.workplaces.map((w, i) => childRow(w.name, w.color, wCounts[w.id] ?? 0, store.checkedWorkplaces.has(w.id), () => store.toggleWorkplaceFilter(w.id), i === store.workplaces.length - 1))}
+            {store.workplaces.map((w, i) => childRow(w.name, w.color, wCounts[w.id] ?? 0, store.checkedWorkplaces.has(w.id), () => store.toggleWorkplaceFilter(w.id), i === store.workplaces.length - 1, w.id))}
           </Section>
         )}
         <Section>
           {groupRow("通常予定", mark(store.checkedLabels.size, labelKeys.length), () => store.setLabelGroup(store.checkedLabels.size < labelKeys.length))}
-          {store.labels.map((l) => childRow(l.name, l.color, lCounts[l.id] ?? 0, store.checkedLabels.has(l.id), () => store.toggleLabelFilter(l.id)))}
+          {store.labels.map((l) => childRow(l.name, l.color, lCounts[l.id] ?? 0, store.checkedLabels.has(l.id), () => store.toggleLabelFilter(l.id), undefined, l.id))}
           {childRow("指定なし", labelNoneColor, lCounts[Store.noLabelKey] ?? 0, store.checkedLabels.has(Store.noLabelKey), () => store.toggleLabelFilter(Store.noLabelKey), true)}
         </Section>
         <SharedOverlaySection />

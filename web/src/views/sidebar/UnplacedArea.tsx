@@ -139,7 +139,7 @@ export function UnplacedArea({ anchor, selectedDate, startMonday, revealUnplaced
     >
       {!collapsed && !inShared && (
         <span style={{ position: "absolute", left: 0, right: 0, display: "flex", justifyContent: "center", gap: 4, pointerEvents: "none" }}>
-          {pageTitles.map((_, i) => <span key={i} style={{ width: 6, height: 6, borderRadius: 3, background: i === page ? "var(--accent)" : "rgb(from var(--secondary-label) r g b / 0.35)" }} />)}
+          {pageTitles.map((_, i) => <span key={i} style={{ width: 6, height: 6, flex: "none", borderRadius: 3, background: i === page ? "var(--accent)" : "rgb(from var(--secondary-label) r g b / 0.35)" }} />)}
         </span>
       )}
       {!collapsed && <span style={{ fontSize: 12, fontWeight: 600, color: "var(--secondary-label)" }}>{inShared ? "未配置の予定" : pageTitles[page]}</span>}
