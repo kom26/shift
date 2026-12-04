@@ -26,6 +26,17 @@ import { BarFontSize } from "./views/calendar/barFontSize";
 import { registerSW } from "virtual:pwa-register";
 import { UpdateChecker } from "./sync/updateChecker";
 import { UpdateNoticeOverlay } from "./views/UpdateNoticeOverlay";
+import { ReminderService, setReminderDelivery } from "./sync/reminderService";
+import { SharedReminders } from "./sync/sharedReminders";
+import { browserPushEnv, WebPushDelivery } from "./sync/webPushDelivery";
+import { FirestorePushDevices } from "./sync/firestorePushDevices";
+
+/**
+ * Web Push の公開鍵(VAPID)。秘密鍵は Functions のシークレット VAPID_PRIVATE_KEY に置く。
+ * 鍵を作り直したときは、.env.local の VITE_VAPID_PUBLIC_KEY で差し替えられる
+ */
+const vapidPublicKey = (import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined)
+  ?? "BNWcJ_4qCruVvNrVMFPGULlmmE5GOn-exde5J5MkaT1qD3UD6MZv7ZvM1Mt7SIQIH6MDfpGM02F2OZKifSdGaoI";
 
 /** 更新のお知らせ(起動したときと、アプリに戻ったときに確かめる) */
 const updater = new UpdateChecker();
@@ -81,9 +92,20 @@ async function start() {
     sharedView.syncOverlay();
   };
   calendars.onInfoChange = (c) => sharedView.calendarInfoChanged(c);
+  // 予定に付けた通知(Web Push)。届ける時刻と文言をアカウントに預け、サーバーが時刻に送る
+  if (fb) {
+    const delivery = new WebPushDelivery(new FirestorePushDevices(fb.db), browserPushEnv(vapidPublicKey), () => fb.auth.currentUser?.uid ?? null, defaults,
+      () => ({ events: store.events, tasks: store.tasks, shared: Object.values(SharedReminders.all(defaults)) }));
+    setReminderDelivery(delivery);
+    auth.beforeSignOut = () => delivery.unregister();
+  }
+  // 共有カレンダーの予定を読んだら、通知の予定の写しを新しくする(時間が変わっていれば入れ直す)
+  sharedView.onEventsArrived = (cid, list) => { if (SharedReminders.sync(cid, list, defaults)) ReminderService.refresh(); };
+  sync.onApplied = () => ReminderService.refresh();
   store.onLocalChange = () => {
     sync.localChanged();
     publisher.schedule();
+    ReminderService.refresh();
   };
   // 端末の設定(表示・給料など)を変えたら、アカウントにも送る
   defaults.subscribe((k) => { if (syncedPrefKeys.includes(k)) sync.localChanged(); });
@@ -95,6 +117,7 @@ async function start() {
     if (uid === currentUid) return;
     currentUid = uid;
     if (uid) {
+      ReminderService.refresh();
       void Promise.all([calendars.start(uid), sync.start(uid)]).then(() => {
         // 付けた画像の片づけ(使われていない古い画像を消し、送れていない画像を送る)
         if (currentUid !== uid) return;
@@ -108,12 +131,18 @@ async function start() {
     }
   });
   profile.subscribe(() => (store.editorName = profile.displayName(auth.account)));
-  if (mock) mock.signIn(auth);
+  if (mock) {
+    mock.signIn(auth);
+    // 開発中の見本では、通知を受け取れることにする(画面の確認用。実際には届かない)
+    setReminderDelivery({ permission: () => "allowed", request: async () => true, refresh: () => {} });
+  }
   // アプリに戻ってきたとき、最初の取り込みが済んでいなければやり直す
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     sync.retryIfNeeded();
     void updater.check();
+    // 予定の通知を入れ直す(過ぎたものを外し、先の分を繰り上げる)
+    ReminderService.refresh();
     // 共有の予定に付けた画像で、送れていなかったものを送り直す
     void Cloud.retryPending();
     // 承認や参加者の変更など、閉じている間に変わった参加の状態を取り直す

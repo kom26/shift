@@ -4,7 +4,7 @@ import { haptic } from "../../platform/haptics";
  * 2択の切り替え(TwoWayPicker.swift)。見た目は iOS の分割ボタン(セグメント)で、どこをタップしても、もう一方に切り替わる
  */
 export function TwoWayPicker<V>({ title, selection, onChange, first, second, disabled, width }: {
-  title: string; selection: V; onChange: (v: V) => void; first: [string, V]; second: [string, V]; disabled?: boolean; width?: number;
+  title: string; selection: V; onChange: (v: V) => void; first: [string, V]; second: [string, V]; disabled?: boolean; width?: number | string;
 }) {
   const onFirst = selection === first[1];
   const flip = () => {

@@ -24,6 +24,10 @@ import { DateChip, TimeChip } from "./DateTimeChips";
 import { DestinationSection, type EditorFlow } from "./editorFlow";
 import { LabeledRow, PayBreakdownRows } from "./PayBreakdownRows";
 import { Wheel } from "./Wheel";
+import { ReminderPickerSheet } from "./ReminderPickerSheet";
+import { ReminderSection, type ReminderEditing } from "./ReminderSection";
+import { eventTarget } from "../../core/reminderMath";
+import type { EventReminder } from "../../core/eventReminder";
 
 type TimePanel = "start" | "end";
 
@@ -84,6 +88,10 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
   const [picking, setPicking] = useState(false);
   const [breakFocused, setBreakFocused] = useState(false);
   const typedRef = useRef<HTMLInputElement>(null);
+  /** 付けた通知と、「通知」の欄を開いているか */
+  const [reminders, setReminders] = useState<EventReminder[]>(original.reminders ?? []);
+  const [showReminders, setShowReminders] = useState((original.reminders ?? []).length > 0);
+  const [reminderEditing, setReminderEditing] = useState<ReminderEditing | null>(null);
 
   const selectedWorkplace = workplaceId ? store.workplaces.find((w) => w.id === workplaceId) : undefined;
   const isWork = workplaceId !== undefined;
@@ -112,8 +120,8 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
   const hours = Rules.workHoursOn(startDateText, startTime, endDateText, endTime, allDay, effectiveBreak);
   const showsNightPicker = !allDay && effectiveBreak >= 1 && PayCalculator.nightMinutesOn(startDateText, startTime, endDateText, endTime) > 0;
   const canSave = title.trim().length > 0;
-  /** 通知を付けられるか(日付のある予定だけ。よく使う予定・画像取り込みの確認では付けない)。通知は段階 4 で移す */
-  const canRemind = false && !favoriteMode && !onCommit && hasDate;
+  /** 通知を付けられるか(日付のある予定だけ。よく使う予定・画像取り込みの確認では付けない) */
+  const canRemind = !favoriteMode && !onCommit && hasDate;
 
   const build = (): ShiftEvent => {
     const e: ShiftEvent = { ...original };
@@ -149,8 +157,7 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
     if (adj) e.adjustment = adj; else delete e.adjustment;
     const dw = Number(dailyWageText) || 0;
     if (dw) e.dailyWage = dw; else delete e.dailyWage;
-    delete e.reminders;
-    if (!favoriteMode && original.reminders?.length) e.reminders = original.reminders;
+    if (favoriteMode || reminders.length === 0) delete e.reminders; else e.reminders = reminders;
     return e;
   };
 
@@ -542,7 +549,10 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
             )
           )}
           <AttachmentFields memo={memo} setMemo={setMemo} url={url} setUrl={setUrl} imageId={imageId} setImageId={setImageId}
-            outsideTap={outsideTap} session={session} reminderChip={canRemind ? () => {} : null} />
+            outsideTap={outsideTap} session={session} reminderChip={canRemind && !showReminders ? () => setShowReminders(true) : null} />
+          {canRemind && showReminders && (
+            <ReminderSection reminders={reminders} setReminders={setReminders} target={eventTarget(build())} onEdit={setReminderEditing} />
+          )}
           {!favoriteMode && !onCommit && (
             <Section>
               <ToggleRow label="よく使う予定にも登録" checked={registerFavorite} onChange={setRegisterFavorite} last />
@@ -567,6 +577,8 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
         onBlur={() => { if (openPanel) window.setTimeout(() => { if (document.activeElement?.tagName !== "INPUT") closeTimePanel(); }, 0); }}
         aria-hidden tabIndex={-1} style={{ position: "fixed", left: -100, bottom: 0, width: 1, height: 1, opacity: 0.02 }} />
       <WorkLabelSheet open={picking} onClose={() => setPicking(false)} workplaceId={workplaceId} labelId={labelId} onSelect={select} />
+      <ReminderPickerSheet editing={reminderEditing} target={() => eventTarget(build())} onClose={() => setReminderEditing(null)}
+        onSave={(saved) => setReminders((list) => list.some((r) => r.id === saved.id) ? list.map((r) => (r.id === saved.id ? saved : r)) : [...list, saved])} />
     </>
   );
 }
