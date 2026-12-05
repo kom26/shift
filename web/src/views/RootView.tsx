@@ -655,7 +655,8 @@ export function RootView() {
         )}
         <DisplayStoreProvider store={display}>
           <div ref={bodyRef} style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-            <div style={{ height: unplacedCollapsed ? "auto" : LayoutMath.monthCalendarHeight(bodySize.height, 5), flex: unplacedCollapsed ? 1 : "none" }}>
+            {/* 下のエリアを閉じたときは、残りの高さいっぱい(中身の高さで伸びると、カレンダーが行を広げて、際限なく伸びるため 0 から伸ばす) */}
+            <div style={unplacedCollapsed ? { flex: "1 1 0", minHeight: 0, overflow: "hidden" } : { height: LayoutMath.monthCalendarHeight(bodySize.height, 5), flex: "none" }}>
               <PagerView
                 prev={page(-1)} current={page(0)} next={page(1)}
                 command={pagerCommand} onCommandDone={() => setPagerCommand(null)}
