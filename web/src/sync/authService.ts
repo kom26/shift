@@ -33,8 +33,11 @@ export class AuthService extends Observable {
       this.notify();
     });
     // ログインの画面から戻ってきたとき、失敗していれば知らせる
-    getRedirectResult(auth).catch((e: { code?: string }) => {
-      if (e?.code !== "auth/cancelled-popup-request" && e?.code !== "auth/user-cancelled") this.setError("ログインに失敗しました");
+    // 原因を調べられるよう、Firebase のエラーの種類(auth/…)も小さく添える
+    getRedirectResult(auth).catch((e: { code?: string; message?: string }) => {
+      if (e?.code === "auth/cancelled-popup-request" || e?.code === "auth/user-cancelled") return;
+      console.error("ログインに失敗しました", e?.code, e?.message);
+      this.setError(`ログインに失敗しました(${e?.code ?? "不明"})`);
     });
   }
 
