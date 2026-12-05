@@ -5,7 +5,7 @@ import { firebase } from "./firebase";
 
 /**
  * 更新のお知らせを出すか決める(UpdateChecker)。
- * 新しい版: Service Worker が見つけたら、お知らせを出さずに自動で入れ替える(起動直後か、アプリを裏に回したとき)。
+ * 新しい版: Service Worker が見つけたら、起動直後ならそのまま入れ替え、使っている途中ならお知らせを出す(アプリを裏に回したときにも入れ替える)。
  * 強制: Firestore の config/app の webMinBuild より古い版のとき(iOS の minBuild と同じ考え。Web 版はビルド番号が別なので、別の項目)
  */
 export class UpdateChecker extends Observable {
@@ -24,12 +24,15 @@ export class UpdateChecker extends Observable {
   }
 
   /**
-   * Service Worker が、新しい版を用意できた。お知らせは出さずに、自動で入れ替える。
-   * 使っている途中で画面が読み込み直されないよう、起動してすぐ(まだ触っていない)か、アプリを裏に回したときに入れ替える
+   * Service Worker が、新しい版を用意できた。
+   * 起動してすぐ(まだ触っていない)なら、そのまま入れ替える。使っている途中なら、入力中の内容が消えないよう
+   * 「新しいバージョンがあります」のお知らせを出し、押されるか、アプリを裏に回したときに入れ替える
    */
   newVersionReady(apply: () => void, startedAt = performance.now()): void {
     this.apply = apply;
     if (startedAt < 5000 || document.visibilityState === "hidden") return apply();
+    if (this.action !== "force") this.action = "soft";
+    this.notify();
     const onHide = () => {
       if (document.visibilityState !== "hidden") return;
       document.removeEventListener("visibilitychange", onHide);
