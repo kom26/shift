@@ -37,7 +37,10 @@ export class AuthService extends Observable {
     getRedirectResult(auth).catch((e: { code?: string; message?: string }) => {
       if (e?.code === "auth/cancelled-popup-request" || e?.code === "auth/user-cancelled") return;
       console.error("ログインに失敗しました", e?.code, e?.message);
-      this.setError(`ログインに失敗しました(${e?.code ?? "不明"})`);
+      // Apple などから返ってきた理由(invalid_client など)が message に入っていることがあるので、短く添える
+      const detail = (e?.message ?? "").replace(/^Firebase:\s*/, "").replace(/\s*\(auth\/[^)]*\)\.?\s*$/, "").slice(0, 160);
+      this.setError(`ログインに失敗しました(${e?.code ?? "不明"})` + (detail ? `
+${detail}` : ""));
     });
   }
 
