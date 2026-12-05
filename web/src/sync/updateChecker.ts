@@ -26,7 +26,7 @@ export class UpdateChecker extends Observable {
   /**
    * Service Worker が、新しい版を用意できた。
    * 起動してすぐ(まだ触っていない)なら、そのまま入れ替える。使っている途中なら、入力中の内容が消えないよう
-   * 「新しいバージョンがあります」のお知らせを出し、押されるか、アプリを裏に回したときに入れ替える
+   * 「新しいバージョンがあります」のお知らせを出し、押されるか、何も開いていない状態でアプリを裏に回したときに入れ替える
    */
   newVersionReady(apply: () => void, startedAt = performance.now()): void {
     this.apply = apply;
@@ -35,6 +35,9 @@ export class UpdateChecker extends Observable {
     this.notify();
     const onHide = () => {
       if (document.visibilityState !== "hidden") return;
+      // 編集の画面などのシートや確認が開いているあいだは入れ替えない(戻ってきたときに、入力の途中の内容が消えないように)。
+      // 次に、何も開いていない状態で裏に回したときに入れ替える
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       document.removeEventListener("visibilitychange", onHide);
       apply();
     };
