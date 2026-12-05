@@ -896,7 +896,8 @@ struct ScreenshotImportSheet: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(existing) { e in
-                    pairLine(tag: "いま", incoming: false, time: eventTimeText(e), name: e.title,
+                    // 職場名(予定名)は出さない(取り込んだ側には出ないので、選ぶと名前が変わるように見えるため)
+                    pairLine(tag: "いま", incoming: false, time: eventTimeText(e), name: nil,
                              decided: c != nil, gone: c == .replace, goneText: "消す", keptText: "残す")
                 }
                 pairLine(tag: "取込", incoming: true, time: timeText(line), name: line.name,
