@@ -37,7 +37,7 @@ export class UpdateChecker extends Observable {
       if (document.visibilityState !== "hidden") return;
       // 編集の画面などのシートや確認が開いているあいだは入れ替えない(戻ってきたときに、入力の途中の内容が消えないように)。
       // 次に、何も開いていない状態で裏に回したときに入れ替える
-      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      if (document.querySelector('[role="dialog"]:not([data-update-notice]), [role="alertdialog"]:not([data-update-notice])')) return;
       document.removeEventListener("visibilitychange", onHide);
       apply();
     };
