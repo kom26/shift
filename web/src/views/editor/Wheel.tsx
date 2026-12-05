@@ -58,7 +58,8 @@ export function Wheel({ values, selection, onChange, format, loop = false, align
   };
 
   return (
-    <div style={{ position: "relative", height, flex: 1, minWidth: 0 }}>
+    // 触っても、時刻の数字入力(隠れた入力欄)からフォーカスを奪わない(奪うと、編集画面がドラムロールを閉じてしまう)
+    <div style={{ position: "relative", height, flex: 1, minWidth: 0 }} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
       {/* 真ん中の選択の帯 */}
       <div style={{ position: "absolute", left: 4, right: 4, top: pad, height: itemH, borderRadius: 8, background: "var(--tertiary-system-fill)", pointerEvents: "none" }} />
       <div
