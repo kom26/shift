@@ -748,7 +748,8 @@ function ImportBody({ onMessage, onAddedTasks, step, setStep }: {
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "0 0 10px 44px" }}>
           {existing.map((e) => (
-            <PairLine key={e.id} tag="いま" time={eventTimeText(e)} name={e.title} decided={c !== undefined} gone={c === "replace"} goneText="消す" keptText="残す" />
+            // 職場名(予定名)は出さない(取り込んだ側には出ないので、選ぶと名前が変わるように見えるため)
+            <PairLine key={e.id} tag="いま" time={eventTimeText(e)} decided={c !== undefined} gone={c === "replace"} goneText="消す" keptText="残す" />
           ))}
           <PairLine tag="取込" incoming time={timeText(l)} name={l.name ?? undefined} decided={c !== undefined} gone={c === "keep"} goneText="追加しない" keptText="追加する" />
           <DupSegmented value={c} onChange={choose} />
