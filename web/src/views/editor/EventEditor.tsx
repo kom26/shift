@@ -24,6 +24,7 @@ import { DateChip, TimeChip } from "./DateTimeChips";
 import { DestinationSection, type EditorFlow } from "./editorFlow";
 import { LabeledRow, PayBreakdownRows } from "./PayBreakdownRows";
 import { Wheel } from "./Wheel";
+import { useRevealAboveKeyboard } from "../common/keyboard";
 
 type TimePanel = "start" | "end";
 
@@ -84,6 +85,9 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
   const [picking, setPicking] = useState(false);
   const [breakFocused, setBreakFocused] = useState(false);
   const typedRef = useRef<HTMLInputElement>(null);
+  // ドラムロールを開いたら、キーボードに隠れないところまでスクロールする
+  const panelRef = useRef<HTMLDivElement>(null);
+  useRevealAboveKeyboard(panelRef, openPanel !== null);
 
   const selectedWorkplace = workplaceId ? store.workplaces.find((w) => w.id === workplaceId) : undefined;
   const isWork = workplaceId !== undefined;
@@ -391,7 +395,7 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
           </span>
         </Row>
       )}
-      {openPanel === p && <Row>{wheelPanel(p)}</Row>}
+      {openPanel === p && <div ref={panelRef}><Row>{wheelPanel(p)}</Row></div>}
     </>
   );
 
@@ -565,7 +569,7 @@ export function EventEditor({ original, isNew, favoriteMode = false, onCommit, o
       {/* 時刻のキーボード入力(チップを押したときに開く)。画面には見せない */}
       <input ref={typedRef} inputMode="numeric" value={typed} onChange={(e) => onTyped(e.target.value)}
         onBlur={() => { if (openPanel) window.setTimeout(() => { if (document.activeElement?.tagName !== "INPUT") closeTimePanel(); }, 0); }}
-        aria-hidden tabIndex={-1} style={{ position: "fixed", left: -100, bottom: 0, width: 1, height: 1, opacity: 0.02 }} />
+        aria-hidden tabIndex={-1} style={{ position: "fixed", left: -100, top: 0, width: 1, height: 1, opacity: 0.02 }} />
       <WorkLabelSheet open={picking} onClose={() => setPicking(false)} workplaceId={workplaceId} labelId={labelId} onSelect={select} />
     </>
   );

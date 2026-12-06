@@ -16,6 +16,7 @@ import { ColorRow } from "../editor/ColorRow";
 import { DateChip, TimeChip } from "../editor/DateTimeChips";
 import { DestinationSection, type EditorFlow } from "../editor/editorFlow";
 import { Wheel } from "../editor/Wheel";
+import { useRevealAboveKeyboard } from "../common/keyboard";
 
 type TimePanel = "start" | "end";
 const digitsOf = (t: string) => t.replace(/\D/g, "");
@@ -53,6 +54,9 @@ export function SharedEventEditor({ event: e0, isNew, flow, session: givenSessio
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const typedRef = useRef<HTMLInputElement>(null);
+  // ドラムロールを開いたら、キーボードに隠れないところまでスクロールする
+  const panelRef = useRef<HTMLDivElement>(null);
+  useRevealAboveKeyboard(panelRef, openPanel !== null);
 
   useEffect(() => () => { if (ownsSession) attachments.discardIfUncommitted(); }, [attachments, ownsSession]);
 
@@ -225,7 +229,7 @@ export function SharedEventEditor({ event: e0, isNew, flow, session: givenSessio
           </span>
         </Row>
       )}
-      {openPanel === p && <Row>{wheelPanel(p)}</Row>}
+      {openPanel === p && <div ref={panelRef}><Row>{wheelPanel(p)}</Row></div>}
     </>
   );
 
@@ -342,7 +346,7 @@ export function SharedEventEditor({ event: e0, isNew, flow, session: givenSessio
       </Form>
       <input ref={typedRef} inputMode="numeric" value={typed} onChange={(e) => onTyped(e.target.value)}
         onBlur={() => { if (openPanel) window.setTimeout(() => { if (document.activeElement?.tagName !== "INPUT") closeTimePanel(); }, 0); }}
-        aria-hidden tabIndex={-1} style={{ position: "fixed", left: -100, bottom: 0, width: 1, height: 1, opacity: 0.02 }} />
+        aria-hidden tabIndex={-1} style={{ position: "fixed", left: -100, top: 0, width: 1, height: 1, opacity: 0.02 }} />
     </>
   );
 }

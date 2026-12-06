@@ -1,11 +1,14 @@
 import { ChevronRight } from "lucide-react";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { haptic } from "../../platform/haptics";
+import { useKeyboardInset } from "./keyboard";
 
 /** iOS の Form(.insetGrouped)。グループ分けした一覧 */
 export function Form({ children, style }: { children: ReactNode; style?: CSSProperties }) {
+  // キーボードが出ている間は、その高さだけ下をあけて、下の行もキーボードの上までスクロールできるようにする
+  const keyboard = useKeyboardInset();
   return (
-    <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 16px 24px", WebkitOverflowScrolling: "touch", ...style }}>
+    <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: `0 16px ${24 + keyboard}px`, WebkitOverflowScrolling: "touch", ...style }}>
       {children}
     </div>
   );

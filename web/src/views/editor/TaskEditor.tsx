@@ -13,6 +13,7 @@ import { AttachmentFields } from "./AttachmentFields";
 import { ColorRow } from "./ColorRow";
 import { DateChip, TimeChip } from "./DateTimeChips";
 import { Wheel } from "./Wheel";
+import { useRevealAboveKeyboard } from "../common/keyboard";
 
 type TimePanel = "start" | "due";
 
@@ -63,7 +64,9 @@ export function TaskEditor({ original, isNew, onCommit }: { original: TaskItem; 
   const [timeWarning, setTimeWarning] = useState(false);
   const warnTimer = useRef<number | null>(null);
   const typedRef = useRef<HTMLInputElement>(null);
+  // ドラムロールを開いたら、キーボードに隠れないところまでスクロールする
   const panelRef = useRef<HTMLDivElement>(null);
+  useRevealAboveKeyboard(panelRef, openPanel !== null);
 
   const canSave = title.trim().length > 0;
   const startText = hasStart ? startDay : undefined;
@@ -171,8 +174,6 @@ export function TaskEditor({ original, isNew, onCommit }: { original: TaskItem; 
     if (next) {
       // キーボードを出すため、タップの処理の中で、すぐにフォーカスする(遅らせると iPhone の Safari は出さない)
       typedRef.current?.focus({ preventScroll: true });
-      // 行の展開とキーボードの表示が落ち着いてから、下端を見せる
-      for (const delay of [250, 600]) window.setTimeout(() => panelRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), delay);
     } else typedRef.current?.blur();
   };
   /** チップの表示。入力途中なら打鍵中の数字を時刻の形で見せる */
@@ -207,7 +208,7 @@ export function TaskEditor({ original, isNew, onCommit }: { original: TaskItem; 
     if (!minuteItems.includes(curM)) minuteItems = [...minuteItems, curM].sort((a, b) => a - b);
     if (curH >= maxHour) minuteItems = [0];
     return (
-      <div ref={panelRef} style={{ display: "flex", flexDirection: "column", width: "100%" }}>
+      <div style={{ display: "flex", flexDirection: "column", width: "100%" }}>
         <div style={{ display: "flex", alignItems: "center", height: 140, width: "100%" }}>
           <Wheel label="時" values={Rules.hourOptions(maxHour)} selection={curH} align="right" format={pad2}
             onChange={(h) => setTime(p, `${pad2(h)}:${pad2(h >= maxHour ? 0 : curM)}`)} />
@@ -235,7 +236,7 @@ export function TaskEditor({ original, isNew, onCommit }: { original: TaskItem; 
           : <DateChip value={dueDay} min={hasStart ? startDay : undefined} onChange={setDueDay} />}
         <TimeChip text={chipText(p)} open={openPanel === p} dim={!timed(p)} onClick={() => toggleTimePanel(p)} />
       </Row>
-      {openPanel === p && <Row last>{wheelPanel(p)}</Row>}
+      {openPanel === p && <div ref={panelRef}><Row last>{wheelPanel(p)}</Row></div>}
     </>
   );
 
@@ -287,7 +288,7 @@ export function TaskEditor({ original, isNew, onCommit }: { original: TaskItem; 
       {/* 時刻のキーボード入力(チップを押したときに開く)。画面には見せない */}
       <input ref={typedRef} inputMode="numeric" value={typed} onChange={(e) => onTyped(e.target.value)}
         onBlur={() => { if (openPanel) window.setTimeout(() => { if (document.activeElement?.tagName !== "INPUT") closeTimePanel(); }, 0); }}
-        aria-hidden tabIndex={-1} style={{ position: "fixed", left: -100, bottom: 0, width: 1, height: 1, opacity: 0.02 }} />
+        aria-hidden tabIndex={-1} style={{ position: "fixed", left: -100, top: 0, width: 1, height: 1, opacity: 0.02 }} />
     </>
   );
 }
