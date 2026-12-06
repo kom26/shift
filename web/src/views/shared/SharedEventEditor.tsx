@@ -147,7 +147,8 @@ export function SharedEventEditor({ event: e0, isNew, flow, session: givenSessio
     const next = openPanel === p ? null : p;
     setTyped(next === null ? "" : digitsOf(timeValue(p)));
     setOpenPanel(next);
-    if (next) window.setTimeout(() => typedRef.current?.focus(), 30);
+    // キーボードを出すため、タップの処理の中で、すぐにフォーカスする(遅らせると iPhone の Safari は出さない)
+    if (next) typedRef.current?.focus({ preventScroll: true });
     else typedRef.current?.blur();
   };
   const chipText = (p: TimePanel) => {

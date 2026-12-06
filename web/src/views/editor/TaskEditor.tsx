@@ -169,7 +169,8 @@ export function TaskEditor({ original, isNew, onCommit }: { original: TaskItem; 
     setTyped(next === null ? "" : digitsOf(timeValue(p)));
     setOpenPanel(next);
     if (next) {
-      window.setTimeout(() => typedRef.current?.focus(), 30);
+      // キーボードを出すため、タップの処理の中で、すぐにフォーカスする(遅らせると iPhone の Safari は出さない)
+      typedRef.current?.focus({ preventScroll: true });
       // 行の展開とキーボードの表示が落ち着いてから、下端を見せる
       for (const delay of [250, 600]) window.setTimeout(() => panelRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), delay);
     } else typedRef.current?.blur();
